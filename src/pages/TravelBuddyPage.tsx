@@ -1,0 +1,372 @@
+import React, { useMemo, useState } from 'react';
+import { Link } from 'react-router-dom';
+import { Car, Check, Plus, Search, Shield, X } from 'lucide-react';
+import { TravelRequestCard } from '../components/cards/TravelRequestCard';
+import { ConfirmDialog, EmptyState } from '../components/ui/StateViews';
+import { useApp } from '../context/AppContext';
+import { TravelRequest } from '../types/campus';
+
+export const TravelBuddyPage: React.FC = () => {
+  const {
+    currentUser,
+    travelRequests,
+    travelJoinRequests,
+    requestToJoinTravel,
+    respondToTravelJoinRequest,
+    cancelTravelRequest,
+    flagTravelRequest,
+  } = useApp();
+
+  const [search, setSearch] = useState('');
+  const [dateFilter, setDateFilter] = useState('');
+  const [scope, setScope] = useState<'all' | 'mine' | 'joined'>('all');
+  const [joinTarget, setJoinTarget] = useState<TravelRequest | null>(null);
+  const [inspectTarget, setInspectTarget] = useState<TravelRequest | null>(null);
+  const [joinSeats, setJoinSeats] = useState(1);
+  const [joinMessage, setJoinMessage] = useState('');
+  const [cancelId, setCancelId] = useState<string | null>(null);
+
+  const today = new Date().toISOString().split('T')[0];
+
+  const normalizedTrips = useMemo(() => {
+    return travelRequests.map((t) =>
+      t.status === 'open' && t.travelDate < today ? { ...t, status: 'expired' as const } : t
+    );
+  }, [travelRequests, today]);
+
+  const filtered = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    return normalizedTrips.filter((t) => {
+      if (scope === 'mine' && t.creatorId !== currentUser?.id) return false;
+      if (scope === 'joined') {
+        const joined = travelJoinRequests.some(
+          (j) => j.travelRequestId === t.id && j.requesterId === currentUser?.id
+        );
+        if (!joined) return false;
+      }
+      if (dateFilter && t.travelDate !== dateFilter) return false;
+      if (q) {
+        const hay = `${t.startingLocation} ${t.destination} ${t.notes} ${t.transportPreference}`.toLowerCase();
+        if (!hay.includes(q)) return false;
+      }
+      return true;
+    });
+  }, [normalizedTrips, scope, dateFilter, search, currentUser, travelJoinRequests]);
+
+  const handleJoinSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!joinTarget) return;
+    const res = await requestToJoinTravel(
+      joinTarget.id,
+      joinSeats,
+      joinMessage.trim() || 'Interested in sharing this route.'
+    );
+    if (res.ok) {
+      setJoinTarget(null);
+      setJoinMessage('');
+      setJoinSeats(1);
+    }
+  };
+
+  const inspectJoinRequests = inspectTarget
+    ? travelJoinRequests.filter((j) => j.travelRequestId === inspectTarget.id)
+    : [];
+
+  return (
+    <div className="space-y-6">
+      <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
+        <div>
+          <h1 className="font-display text-2xl font-bold text-[#172554]">Travel Buddy</h1>
+          <p className="mt-1 text-sm text-[#64748B]">
+            Coordinate safe trips to railway stations, airports, and hometowns. Personal contact
+            stays private until a companion request is accepted.
+          </p>
+        </div>
+
+        <Link
+          to="/travel/new"
+          className="inline-flex items-center gap-2 rounded-lg bg-[#2563EB] px-4 py-2 text-xs font-semibold text-white hover:bg-blue-700 whitespace-nowrap"
+        >
+          <Plus className="h-4 w-4" />
+          Post Travel Request
+        </Link>
+      </div>
+
+      {/* Filters */}
+      <div className="flex flex-col gap-3 rounded-xl border border-slate-200 bg-white p-4 lg:flex-row lg:items-center lg:justify-between">
+        <div className="flex flex-wrap items-center gap-1 rounded-lg bg-slate-100 p-1">
+          {(
+            [
+              ['all', 'All Trips'],
+              ['mine', 'My Trips'],
+              ['joined', 'Requested / Joined'],
+            ] as const
+          ).map(([key, label]) => (
+            <button
+              key={key}
+              type="button"
+              onClick={() => setScope(key)}
+              className={`rounded-md px-3 py-1.5 text-xs font-semibold ${
+                scope === key ? 'bg-white text-[#172554] shadow-sm' : 'text-[#64748B]'
+              }`}
+            >
+              {label}
+            </button>
+          ))}
+        </div>
+
+        <div className="flex flex-wrap items-center gap-3">
+          <input
+            type="date"
+            aria-label="Filter by travel date"
+            value={dateFilter}
+            onChange={(e) => setDateFilter(e.target.value)}
+            className="rounded-lg border border-slate-200 px-3 py-2 text-xs text-[#0F172A]"
+          />
+          <div className="relative">
+            <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
+            <input
+              type="search"
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              placeholder="Destination (Aluva, Airport...)"
+              className="rounded-lg border border-slate-200 py-2 pl-9 pr-3 text-sm focus:border-[#2563EB] focus:outline-none"
+            />
+          </div>
+        </div>
+      </div>
+
+      {filtered.length === 0 ? (
+        <EmptyState
+          icon={<Car className="h-5 w-5" />}
+          title="No matching travel requests"
+          description="Post your travel schedule so peers heading the same way can coordinate."
+        />
+      ) : (
+        <div className="grid gap-5 md:grid-cols-2">
+          {filtered.map((trip) => {
+            const myJoin = travelJoinRequests.find(
+              (j) => j.travelRequestId === trip.id && j.requesterId === currentUser?.id
+            );
+            const acceptedCount = travelJoinRequests.filter(
+              (j) => j.travelRequestId === trip.id && j.status === 'accepted'
+            ).length;
+
+            return (
+              <TravelRequestCard
+                key={trip.id}
+                trip={trip}
+                currentUserId={currentUser?.id}
+                myJoinRequest={myJoin}
+                acceptedCount={acceptedCount}
+                onRequestJoin={setJoinTarget}
+                onInspectTrip={setInspectTarget}
+                onFlagTrip={(id) => void flagTravelRequest(id)}
+              />
+            );
+          })}
+        </div>
+      )}
+
+      {/* Join Request Modal */}
+      {joinTarget && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#0F172A]/45 p-4">
+          <form
+            onSubmit={handleJoinSubmit}
+            className="w-full max-w-md rounded-2xl border border-slate-200 bg-white p-6 shadow-xl space-y-4"
+          >
+            <div className="flex items-start justify-between">
+              <div>
+                <h2 className="font-display text-lg font-bold text-[#172554]">
+                  Request to Join Trip
+                </h2>
+                <p className="text-xs text-[#64748B]">
+                  {joinTarget.startingLocation} → {joinTarget.destination}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setJoinTarget(null)}
+                className="rounded-lg p-1 text-slate-400 hover:bg-slate-100"
+              >
+                <X className="h-5 w-5" />
+              </button>
+            </div>
+
+            <div>
+              <label className="block text-xs font-semibold text-[#0F172A]">Seats Needed</label>
+              <select
+                value={joinSeats}
+                onChange={(e) => setJoinSeats(Number(e.target.value))}
+                className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm"
+              >
+                {Array.from({ length: Math.max(1, Math.min(4, joinTarget.availableSeats)) }).map(
+                  (_, i) => (
+                    <option key={i + 1} value={i + 1}>
+                      {i + 1} seat{i > 0 ? 's' : ''}
+                    </option>
+                  )
+                )}
+              </select>
+            </div>
+
+            <div>
+              <label className="block text-xs font-semibold text-[#0F172A]">
+                Note to Trip Coordinator
+              </label>
+              <textarea
+                rows={3}
+                value={joinMessage}
+                onChange={(e) => setJoinMessage(e.target.value)}
+                placeholder="Share your train/flight timing or pickup gate..."
+                className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+              />
+            </div>
+
+            <div className="flex justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => setJoinTarget(null)}
+                className="rounded-lg border border-slate-200 px-4 py-2 text-xs font-medium"
+              >
+                Cancel
+              </button>
+              <button
+                type="submit"
+                className="rounded-lg bg-[#2563EB] px-4 py-2 text-xs font-semibold text-white hover:bg-blue-700"
+              >
+                Send Join Request
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
+
+      {/* Inspect Trip & Manage Companion Requests Modal */}
+      {inspectTarget && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#0F172A]/45 p-4">
+          <div className="max-h-[90vh] w-full max-w-xl overflow-y-auto rounded-2xl border border-slate-200 bg-white p-6 shadow-xl space-y-4">
+            <div className="flex items-start justify-between gap-4">
+              <div>
+                <p className="text-xs font-semibold text-[#2563EB]">
+                  {inspectTarget.travelDate} · {inspectTarget.approximateTime}
+                </p>
+                <h2 className="mt-1 font-display text-xl font-bold text-[#172554]">
+                  {inspectTarget.startingLocation} → {inspectTarget.destination}
+                </h2>
+              </div>
+              <button
+                type="button"
+                onClick={() => setInspectTarget(null)}
+                className="rounded-lg p-1 text-slate-400 hover:bg-slate-100"
+              >
+                <X className="h-5 w-5" />
+              </button>
+            </div>
+
+            <p className="text-sm text-[#64748B]">{inspectTarget.notes}</p>
+
+            <div className="rounded-xl bg-[#F8FAFC] p-3.5 text-xs text-[#0F172A]">
+              <div className="flex items-center gap-2 font-semibold text-[#172554]">
+                <Shield className="h-4 w-4 text-[#2563EB]" />
+                Privacy & Safety Guard
+              </div>
+              <p className="mt-1 text-[#64748B]">
+                Campus Connect only shares contact details between the trip coordinator and accepted
+                travel companions.
+              </p>
+            </div>
+
+            {inspectTarget.creatorId === currentUser?.id ? (
+              <div className="space-y-3 border-t border-slate-200 pt-4">
+                <div className="flex items-center justify-between">
+                  <h3 className="font-display text-sm font-semibold text-[#0F172A]">
+                    Companion Requests ({inspectJoinRequests.length})
+                  </h3>
+                  {inspectTarget.status === 'open' && (
+                    <button
+                      type="button"
+                      onClick={() => setCancelId(inspectTarget.id)}
+                      className="text-xs font-semibold text-[#DC2626] hover:underline"
+                    >
+                      Cancel Trip
+                    </button>
+                  )}
+                </div>
+
+                {inspectJoinRequests.length === 0 ? (
+                  <p className="text-xs text-[#64748B]">No join requests received yet.</p>
+                ) : (
+                  <div className="space-y-2.5">
+                    {inspectJoinRequests.map((req) => (
+                      <div
+                        key={req.id}
+                        className="rounded-xl border border-slate-200 p-3.5 text-xs space-y-2"
+                      >
+                        <div className="flex items-center justify-between">
+                          <span className="font-semibold text-[#0F172A]">
+                            {req.requesterName} ({req.requesterDepartment}) · {req.seatsRequested}{' '}
+                            seat(s)
+                          </span>
+                          <span className="font-semibold capitalize text-[#2563EB]">
+                            {req.status}
+                          </span>
+                        </div>
+                        <p className="text-[#64748B]">{req.message}</p>
+                        {req.status === 'accepted' ? (
+                          <p className="font-medium text-[#16A34A]">
+                            Companion contact unlocked: {req.requesterContactUnlocked}
+                          </p>
+                        ) : req.status === 'pending' ? (
+                          <div className="flex gap-2 pt-1">
+                            <button
+                              type="button"
+                              onClick={() => void respondToTravelJoinRequest(req.id, 'accepted')}
+                              className="inline-flex items-center gap-1 rounded-lg bg-[#16A34A] px-3 py-1.5 font-semibold text-white hover:bg-green-700"
+                            >
+                              <Check className="h-3.5 w-3.5" />
+                              Accept Companion
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => void respondToTravelJoinRequest(req.id, 'rejected')}
+                              className="rounded-lg border border-slate-200 px-3 py-1.5 font-medium text-[#64748B]"
+                            >
+                              Decline
+                            </button>
+                          </div>
+                        ) : null}
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+            ) : (
+              <div className="border-t border-slate-200 pt-4 text-xs text-[#64748B]">
+                Accepted companions:{' '}
+                <strong className="text-[#0F172A]">
+                  {inspectJoinRequests.filter((j) => j.status === 'accepted').length}
+                </strong>{' '}
+                joined.
+              </div>
+            )}
+          </div>
+        </div>
+      )}
+
+      <ConfirmDialog
+        open={Boolean(cancelId)}
+        title="Cancel this travel request?"
+        description="Companions will see this trip marked as cancelled."
+        confirmLabel="Cancel Trip"
+        danger
+        onCancel={() => setCancelId(null)}
+        onConfirm={() => {
+          if (cancelId) void cancelTravelRequest(cancelId);
+          setCancelId(null);
+          setInspectTarget(null);
+        }}
+      />
+    </div>
+  );
+};

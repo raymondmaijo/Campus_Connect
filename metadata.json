@@ -1,6 +1,6 @@
 {
-  "name": "",
-  "description": "",
+  "name": "Campus Connect",
+  "description": "One Campus. Everything Connected. Centralized engineering college networking, smart event discovery, official notices, marketplace, lost & found, and travel coordination.",
   "requestFramePermissions": [],
   "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
 }

@@ -2,7 +2,170 @@
  * @license
  * SPDX-License-Identifier: Apache-2.0
  */
+import React from 'react';
+import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
+import { AppShell } from './components/layout/AppShell';
+import { EmptyState, LoadingSkeleton, ToastContainer } from './components/ui/StateViews';
+import { AppProvider, useApp } from './context/AppContext';
+import { CommunityPage } from './pages/CommunityPage';
+import { CreateLostFoundPage } from './pages/CreateLostFoundPage';
+import { CreateMarketplacePage } from './pages/CreateMarketplacePage';
+import { CreateTravelPage } from './pages/CreateTravelPage';
+import { DashboardPage } from './pages/DashboardPage';
+import { EventDetailsPage } from './pages/EventDetailsPage';
+import { EventFormPage } from './pages/EventFormPage';
+import { EventsPage } from './pages/EventsPage';
+import { LandingPage } from './pages/LandingPage';
+import { LoginPage } from './pages/LoginPage';
+import { LostFoundPage } from './pages/LostFoundPage';
+import { MarketplaceDetailsPage } from './pages/MarketplaceDetailsPage';
+import { MarketplacePage } from './pages/MarketplacePage';
+import { NoticesPage } from './pages/NoticesPage';
+import { NotificationsPage } from './pages/NotificationsPage';
+import { OnboardingPage } from './pages/OnboardingPage';
+import { OrganizerDashboardPage } from './pages/OrganizerDashboardPage';
+import { ProfilePage } from './pages/ProfilePage';
+import { RegisterPage } from './pages/RegisterPage';
+import { SettingsPage } from './pages/SettingsPage';
+import { TravelBuddyPage } from './pages/TravelBuddyPage';
+import { ShieldAlert } from 'lucide-react';
+import { Link } from 'react-router-dom';
+
+const RequireAuth: React.FC<{ children: React.ReactNode }> = ({ children }) => {
+  const { currentUser, loading } = useApp();
+  if (loading) {
+    return (
+      <div className="mx-auto max-w-4xl p-6">
+        <LoadingSkeleton rows={3} />
+      </div>
+    );
+  }
+  if (!currentUser) {
+    return <Navigate to="/login" replace />;
+  }
+  return <>{children}</>;
+};
+
+const RequireOnboarding: React.FC<{ children: React.ReactNode }> = ({ children }) => {
+  const { currentUser, loading } = useApp();
+  if (loading) {
+    return (
+      <div className="mx-auto max-w-4xl p-6">
+        <LoadingSkeleton rows={3} />
+      </div>
+    );
+  }
+  if (!currentUser) {
+    return <Navigate to="/login" replace />;
+  }
+  if (!currentUser.onboardingCompleted) {
+    return <Navigate to="/onboarding" replace />;
+  }
+  return <>{children}</>;
+};
+
+const RequireOrganizer: React.FC<{ children: React.ReactNode }> = ({ children }) => {
+  const { isOrganizer, currentUser, loading } = useApp();
+  if (loading) {
+    return (
+      <div className="mx-auto max-w-4xl p-6">
+        <LoadingSkeleton rows={3} />
+      </div>
+    );
+  }
+  if (!currentUser) {
+    return <Navigate to="/login" replace />;
+  }
+  if (!isOrganizer) {
+    return (
+      <EmptyState
+        icon={<ShieldAlert className="h-5 w-5 text-[#DC2626]" />}
+        title="Organizer Authorization Required"
+        description="Only approved campus event organizers and administrators can access this console. Contact an administrator to upgrade your account."
+        action={
+          <Link
+            to="/dashboard"
+            className="rounded-lg bg-[#2563EB] px-4 py-2 text-xs font-semibold text-white"
+          >
+            Return to Student Dashboard
+          </Link>
+        }
+      />
+    );
+  }
+  return <>{children}</>;
+};
 
 export default function App() {
-  return <div></div>;
+  return (
+    <AppProvider>
+      <BrowserRouter>
+        <Routes>
+          <Route path="/" element={<LandingPage />} />
+          <Route path="/login" element={<LoginPage />} />
+          <Route path="/register" element={<RegisterPage />} />
+          <Route
+            path="/onboarding"
+            element={
+              <RequireAuth>
+                <OnboardingPage />
+              </RequireAuth>
+            }
+          />
+
+          <Route
+            element={
+              <RequireOnboarding>
+                <AppShell />
+              </RequireOnboarding>
+            }
+          >
+            <Route path="/dashboard" element={<DashboardPage />} />
+            <Route path="/events" element={<EventsPage />} />
+            <Route path="/events/:eventId" element={<EventDetailsPage />} />
+            <Route path="/notices" element={<NoticesPage />} />
+            <Route path="/lost-found" element={<LostFoundPage />} />
+            <Route path="/lost-found/new" element={<CreateLostFoundPage />} />
+            <Route path="/marketplace" element={<MarketplacePage />} />
+            <Route path="/marketplace/new" element={<CreateMarketplacePage />} />
+            <Route path="/marketplace/:listingId" element={<MarketplaceDetailsPage />} />
+            <Route path="/travel" element={<TravelBuddyPage />} />
+            <Route path="/travel/new" element={<CreateTravelPage />} />
+            <Route path="/community" element={<CommunityPage />} />
+            <Route path="/profile" element={<ProfilePage />} />
+            <Route path="/notifications" element={<NotificationsPage />} />
+            <Route path="/settings" element={<SettingsPage />} />
+
+            <Route
+              path="/organizer"
+              element={
+                <RequireOrganizer>
+                  <OrganizerDashboardPage />
+                </RequireOrganizer>
+              }
+            />
+            <Route
+              path="/organizer/events/new"
+              element={
+                <RequireOrganizer>
+                  <EventFormPage />
+                </RequireOrganizer>
+              }
+            />
+            <Route
+              path="/organizer/events/:eventId/edit"
+              element={
+                <RequireOrganizer>
+                  <EventFormPage />
+                </RequireOrganizer>
+              }
+            />
+          </Route>
+
+          <Route path="*" element={<Navigate to="/" replace />} />
+        </Routes>
+      </BrowserRouter>
+      <ToastContainer />
+    </AppProvider>
+  );
 }
