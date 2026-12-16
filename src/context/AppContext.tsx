@@ -32,13 +32,23 @@ import {
   LostFoundReport,
   MarketplaceInquiry,
   MarketplaceListing,
+  OrganizerType,
   Profile,
   TechnicalDomain,
   TravelJoinRequest,
   TravelRequest,
 } from '../types/campus';
+import {
+  EVEN_SEMESTERS,
+  FACULTY_CLUB_EMAIL_DOMAIN,
+  STUDENT_EMAIL_DOMAIN,
+  inferIdentityFromRajagiriEmail,
+  inferOrganizerTypeFromEmail,
+  normalizeDepartmentName,
+  parseRajagiriEmailRole,
+} from '../constants/campus';
 
-const DEMO_STORAGE_KEY = 'campus_connect_demo_state_v1';
+const DEMO_STORAGE_KEY = 'campus_connect_demo_state_v4';
 
 export interface ActionResult<T = void> {
   ok: boolean;
@@ -134,11 +144,12 @@ interface AppContextValue {
   notifications: AppNotification[];
 
   // Auth actions
-  signIn: (email: string, password: string) => Promise<ActionResult>;
+  clearAuthError: () => void;
+  signIn: (email: string, password: string) => Promise<ActionResult<Profile>>;
   signUp: (payload: {
     email: string;
     password: string;
-    fullName: string;
+    fullName?: string;
   }) => Promise<ActionResult<{ needsEmailVerification: boolean }>>;
   signInDemo: (preset: 'student' | 'organizer' | 'new-student') => void;
   signOut: () => Promise<void>;
@@ -173,6 +184,7 @@ interface AppContextValue {
     payload: Omit<LostFoundReport, 'id' | 'reporterId' | 'reporterName' | 'status' | 'expiresAt' | 'createdAt'>
   ) => Promise<ActionResult<LostFoundReport>>;
   markLostFoundRecovered: (reportId: string) => Promise<ActionResult>;
+  deleteLostFoundReport: (reportId: string) => Promise<ActionResult>;
   sendLostFoundMessage: (reportId: string, message: string) => Promise<ActionResult>;
 
   // Marketplace
@@ -186,6 +198,7 @@ interface AppContextValue {
     listingId: string,
     status: MarketplaceListing['status']
   ) => Promise<ActionResult>;
+  deleteMarketplaceListing: (listingId: string) => Promise<ActionResult>;
   createMarketplaceInquiry: (payload: {
     listingId: string;
     inquiryType: MarketplaceInquiry['inquiryType'];
@@ -218,6 +231,7 @@ interface AppContextValue {
     decision: 'accepted' | 'rejected'
   ) => Promise<ActionResult>;
   cancelTravelRequest: (travelRequestId: string) => Promise<ActionResult>;
+  deleteTravelRequest: (travelRequestId: string) => Promise<ActionResult>;
   flagTravelRequest: (travelRequestId: string) => Promise<ActionResult>;
 
   // Community & Connections
@@ -285,22 +299,85 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     [dismissToast]
   );
 
-  // Persist Demo Mode state safely to localStorage
+  // Persist Demo Mode / sample showcase interactions safely to localStorage
   useEffect(() => {
-    if (mode === 'demo') {
-      try {
-        localStorage.setItem(DEMO_STORAGE_KEY, JSON.stringify(demoState));
-      } catch {
-        // Ignore storage quota errors
-      }
+    try {
+      localStorage.setItem(DEMO_STORAGE_KEY, JSON.stringify(demoState));
+    } catch {
+      // Ignore storage quota errors
     }
-  }, [demoState, mode]);
+  }, [demoState]);
+
+  const mapProfileRow = useCallback((p: Record<string, unknown>): Profile => {
+    const email = String(p.email ?? '');
+    const rawName = String(p.full_name ?? '');
+    const inferred = inferIdentityFromRajagiriEmail(email, rawName);
+    const role = (p.role as Profile['role']) ?? 'student';
+    const rawOrganizerType = p.organizer_type ? String(p.organizer_type) : '';
+    const validOrganizerType =
+      rawOrganizerType === 'faculty_coordinator' ||
+      rawOrganizerType === 'student_club' ||
+      rawOrganizerType === 'department_association' ||
+      rawOrganizerType === 'campus_cell'
+        ? (rawOrganizerType as OrganizerType)
+        : role === 'organizer' || role === 'admin'
+        ? inferOrganizerTypeFromEmail(email, rawName)
+        : undefined;
+
+    return {
+      id: String(p.id),
+      email,
+      fullName: rawName || inferred.inferredName,
+      role,
+      organizerApproved: Boolean(p.organizer_approved),
+      collegeVerified: Boolean(p.college_verified),
+      onboardingCompleted: Boolean(p.onboarding_completed),
+      department: normalizeDepartmentName(String(p.department ?? '')) || inferred.inferredDepartment || '',
+      semester:
+        !Boolean(p.onboarding_completed) && inferred.inferredSemester
+          ? inferred.inferredSemester
+          : Number(p.semester ?? inferred.inferredSemester ?? (role === 'student' ? 2 : 8)),
+      avatarUrl: p.avatar_url ? String(p.avatar_url) : undefined,
+      bio: String(p.bio ?? ''),
+      technicalDomains: (p.technical_domains as TechnicalDomain[]) ?? [],
+      interests: (p.interests as string[]) ?? [],
+      skills: (p.skills as string[]) ?? [],
+      expertise: (p.expertise as string[]) ?? [],
+      projects: Array.isArray(p.projects) ? (p.projects as Profile['projects']) : [],
+      organizerType: validOrganizerType,
+      designation: p.designation ? String(p.designation) : '',
+      facultyAdvisorEmail: p.faculty_advisor_email ? String(p.faculty_advisor_email) : undefined,
+      officialContactEmail: p.official_contact_email ? String(p.official_contact_email) : undefined,
+      officeLocation: p.office_location ? String(p.office_location) : '',
+      typicalEventFormats: Array.isArray(p.typical_event_formats)
+        ? (p.typical_event_formats as string[])
+        : [],
+      targetAudience: Array.isArray(p.target_audience) ? (p.target_audience as string[]) : [],
+      websiteUrl: p.website_url ? String(p.website_url) : undefined,
+      createdAt: String(p.created_at ?? new Date().toISOString()),
+      isDemo: false,
+    };
+  }, []);
 
   // Load Supabase data when configured and authenticated
   const refreshSupabaseData = useCallback(
-    async (userId: string | null) => {
-      if (!supabase || mode !== 'supabase') return;
-      setLoading(true);
+    async (
+      userId: string | null,
+      options?: {
+        authUser?: {
+          id: string;
+          email?: string | null;
+          email_confirmed_at?: string | null;
+          user_metadata?: Record<string, unknown>;
+        } | null;
+        accessToken?: string | null;
+        showGlobalLoading?: boolean;
+      }
+    ): Promise<Profile | null> => {
+      if (!supabase || !isSupabaseConfigured) return null;
+      if (options?.showGlobalLoading) {
+        setLoading(true);
+      }
       try {
         const [
           profRes,
@@ -346,30 +423,113 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
             : Promise.resolve({ data: [], error: null }),
         ]);
 
-        const mappedProfiles: Profile[] = (profRes.data ?? []).map((p: Record<string, unknown>) => ({
-          id: String(p.id),
-          email: String(p.email ?? ''),
-          fullName: String(p.full_name ?? ''),
-          role: (p.role as Profile['role']) ?? 'student',
-          organizerApproved: Boolean(p.organizer_approved),
-          collegeVerified: Boolean(p.college_verified),
-          onboardingCompleted: Boolean(p.onboarding_completed),
-          department: String(p.department ?? ''),
-          semester: Number(p.semester ?? 1),
-          avatarUrl: p.avatar_url ? String(p.avatar_url) : undefined,
-          bio: String(p.bio ?? ''),
-          technicalDomains: (p.technical_domains as TechnicalDomain[]) ?? [],
-          interests: (p.interests as string[]) ?? [],
-          skills: (p.skills as string[]) ?? [],
-          expertise: (p.expertise as string[]) ?? [],
-          projects: Array.isArray(p.projects) ? (p.projects as Profile['projects']) : [],
-          createdAt: String(p.created_at ?? new Date().toISOString()),
-          isDemo: false,
-        }));
+        if (profRes.error && userId) {
+          setAuthError(`Failed to load campus profile from Supabase: ${profRes.error.message}`);
+        }
 
+        const mappedProfiles: Profile[] = (profRes.data ?? []).map((p: Record<string, unknown>) =>
+          mapProfileRow(p)
+        );
         const profileMap = new Map(mappedProfiles.map((p) => [p.id, p]));
+
+        let resolvedCurrentUser: Profile | null = userId ? profileMap.get(userId) ?? null : null;
+
+        // If authenticated in Supabase Auth but missing a public.profiles row, create/ensure it
+        if (userId && !resolvedCurrentUser) {
+          let authUser = options?.authUser ?? null;
+          let accessToken = options?.accessToken ?? null;
+
+          if (!authUser) {
+            const { data: userLookup } = await supabase.auth.getUser();
+            authUser = userLookup.user ?? null;
+          }
+          if (!accessToken) {
+            const { data: sessionLookup } = await supabase.auth.getSession();
+            accessToken = sessionLookup.session?.access_token ?? null;
+          }
+
+          const emailCheck = parseRajagiriEmailRole(authUser?.email ?? '');
+          if (emailCheck.valid && emailCheck.accountType) {
+            const meta = (authUser?.user_metadata ?? {}) as Record<string, unknown>;
+            const rawMetaName =
+              (typeof meta.full_name === 'string' && meta.full_name) ||
+              (typeof meta.name === 'string' && meta.name) ||
+              undefined;
+            const inferred = inferIdentityFromRajagiriEmail(
+              emailCheck.normalizedEmail,
+              rawMetaName
+            );
+            const isOrg = emailCheck.accountType === 'organizer';
+
+            const { data: upsertedRow, error: upsertErr } = await supabase
+              .from('profiles')
+              .upsert(
+                {
+                  id: userId,
+                  email: emailCheck.normalizedEmail,
+                  full_name: rawMetaName?.trim() || inferred.inferredName,
+                  role: isOrg ? 'organizer' : 'student',
+                  organizer_approved: isOrg,
+                  college_verified: Boolean(authUser?.email_confirmed_at),
+                  onboarding_completed: false,
+                  department: inferred.inferredDepartment || '',
+                  semester: inferred.inferredSemester || (isOrg ? 8 : 2),
+                  technical_domains: inferred.inferredDomains,
+                  organizer_type: isOrg
+                    ? inferOrganizerTypeFromEmail(emailCheck.normalizedEmail, rawMetaName)
+                    : null,
+                },
+                { onConflict: 'id' }
+              )
+              .select('*')
+              .single();
+
+            if (!upsertErr && upsertedRow) {
+              resolvedCurrentUser = mapProfileRow(upsertedRow as Record<string, unknown>);
+            } else if (accessToken) {
+              try {
+                const ensureRes = await fetch('/api/auth/ensure-profile', {
+                  method: 'POST',
+                  headers: {
+                    Authorization: `Bearer ${accessToken}`,
+                    'Content-Type': 'application/json',
+                  },
+                  credentials: 'same-origin',
+                });
+                const ensurePayload = (await ensureRes.json()) as {
+                  ok?: boolean;
+                  profile?: Record<string, unknown>;
+                  error?: string;
+                };
+                if (ensureRes.ok && ensurePayload.ok && ensurePayload.profile) {
+                  resolvedCurrentUser = mapProfileRow(ensurePayload.profile);
+                } else if (ensurePayload.error) {
+                  setAuthError(ensurePayload.error);
+                }
+              } catch (ensureErr) {
+                setAuthError(
+                  ensureErr instanceof Error
+                    ? ensureErr.message
+                    : 'Unable to initialize your Supabase profile.'
+                );
+              }
+            } else if (upsertErr) {
+              setAuthError(`Profile setup failed in Supabase: ${upsertErr.message}`);
+            }
+
+            if (resolvedCurrentUser) {
+              profileMap.set(resolvedCurrentUser.id, resolvedCurrentUser);
+              mappedProfiles.unshift(resolvedCurrentUser);
+            }
+          }
+        }
+
+        if (resolvedCurrentUser) {
+          setAuthError(null);
+        }
+
         setSbProfiles(mappedProfiles);
-        setSbCurrentUser(userId ? profileMap.get(userId) ?? null : null);
+        setSbCurrentUser(resolvedCurrentUser);
 
         const domainsByEvent = new Map<string, TechnicalDomain[]>();
         for (const row of domRes.data ?? []) {
@@ -407,6 +567,11 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
               id: String(e.id),
               organizerId: String(e.organizer_id),
               organizerName: org?.fullName ?? 'Campus Organizer',
+              organizerAvatarUrl: org?.avatarUrl,
+              organizerType: org?.organizerType,
+              organizerOfficeLocation: org?.officeLocation,
+              organizerOfficialEmail: org?.officialContactEmail,
+              organizerWebsiteUrl: org?.websiteUrl,
               title: String(e.title ?? ''),
               description: String(e.description ?? ''),
               eventType: e.event_type as CampusEvent['eventType'],
@@ -416,8 +581,15 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
               endAt: String(e.end_at),
               registrationDeadline: String(e.registration_deadline),
               bannerUrl: e.banner_url ? String(e.banner_url) : undefined,
-              targetDepartments: (e.target_departments as string[]) ?? [],
-              targetSemesters: (e.target_semesters as number[]) ?? [],
+              targetDepartments: ((e.target_departments as string[]) ?? []).map((d) =>
+                normalizeDepartmentName(d)
+              ),
+              targetSemesters: (() => {
+                const even = ((e.target_semesters as number[]) ?? []).filter((s) =>
+                  EVEN_SEMESTERS.includes(s)
+                );
+                return even.length > 0 ? even : EVEN_SEMESTERS;
+              })(),
               eligibility: String(e.eligibility ?? ''),
               externalRegistrationUrl: e.external_registration_url
                 ? String(e.external_registration_url)
@@ -448,11 +620,16 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
               authorId: String(n.author_id),
               authorName: author?.fullName ?? 'Campus Administration',
               authorRoleLabel: n.is_verified_official ? 'Verified Official Notice' : 'Club Announcement',
+              authorAvatarUrl: author?.avatarUrl,
+              authorOrganizerType: author?.organizerType,
+              authorOfficeLocation: author?.officeLocation,
               title: String(n.title ?? ''),
               content: String(n.content ?? ''),
               category: (n.category as CampusNotice['category']) ?? 'official',
               isVerifiedOfficial: Boolean(n.is_verified_official),
-              targetDepartments: (n.target_departments as string[]) ?? [],
+              targetDepartments: ((n.target_departments as string[]) ?? []).map((d) =>
+                normalizeDepartmentName(d)
+              ),
               targetDomains: (n.target_domains as TechnicalDomain[]) ?? [],
               isPinned: Boolean(n.is_pinned),
               expiresAt: n.expires_at ? String(n.expires_at) : undefined,
@@ -618,13 +795,18 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
             createdAt: String(n.created_at),
           }))
         );
+
+        return resolvedCurrentUser;
       } catch (err) {
         setAuthError(err instanceof Error ? err.message : 'Failed to load data from Supabase.');
+        return null;
       } finally {
-        setLoading(false);
+        if (options?.showGlobalLoading) {
+          setLoading(false);
+        }
       }
     },
-    [mode]
+    [mapProfileRow]
   );
 
   useEffect(() => {
@@ -646,25 +828,83 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       const client = result.client;
       setMode('supabase');
 
+      const handleSessionUser = async (
+        sessionUser: {
+          id: string;
+          email?: string | null;
+          email_confirmed_at?: string | null;
+          user_metadata?: Record<string, unknown>;
+        } | null,
+        accessToken: string | null,
+        showGlobalLoading: boolean
+      ) => {
+        if (!active) return;
+        if (!sessionUser?.id) {
+          await refreshSupabaseData(null, { showGlobalLoading });
+          return;
+        }
+        const emailCheck = parseRajagiriEmailRole(sessionUser.email ?? '');
+        if (!emailCheck.valid) {
+          await client.auth.signOut();
+          if (!active) return;
+          setSbCurrentUser(null);
+          setAuthError(
+            emailCheck.error ||
+              `Only @${STUDENT_EMAIL_DOMAIN} and @${FACULTY_CLUB_EMAIL_DOMAIN} email addresses are allowed.`
+          );
+          if (showGlobalLoading) setLoading(false);
+          return;
+        }
+        await refreshSupabaseData(sessionUser.id, {
+          authUser: sessionUser,
+          accessToken,
+          showGlobalLoading,
+        });
+      };
+
       const { data: sessionData } = await client.auth.getSession();
       if (!active) return;
-      await refreshSupabaseData(sessionData.session?.user?.id ?? null);
+      await handleSessionUser(
+        sessionData.session?.user ?? null,
+        sessionData.session?.access_token ?? null,
+        true
+      );
 
-      const { data: authSub } = client.auth.onAuthStateChange((_event, session) => {
-        refreshSupabaseData(session?.user?.id ?? null);
+      const { data: authSub } = client.auth.onAuthStateChange((event, session) => {
+        if (event === 'INITIAL_SESSION') return;
+        void handleSessionUser(
+          session?.user ?? null,
+          session?.access_token ?? null,
+          false
+        );
       });
       authUnsubscribe = () => authSub.subscription.unsubscribe();
 
       const channel = client
         .channel('campus-connect-realtime')
         .on('postgres_changes', { event: '*', schema: 'public', table: 'events' }, () => {
-          client.auth.getSession().then(({ data }) => refreshSupabaseData(data.session?.user?.id ?? null));
+          client.auth.getSession().then(({ data }) =>
+            refreshSupabaseData(data.session?.user?.id ?? null, {
+              authUser: data.session?.user ?? null,
+              accessToken: data.session?.access_token ?? null,
+            })
+          );
         })
         .on('postgres_changes', { event: '*', schema: 'public', table: 'notices' }, () => {
-          client.auth.getSession().then(({ data }) => refreshSupabaseData(data.session?.user?.id ?? null));
+          client.auth.getSession().then(({ data }) =>
+            refreshSupabaseData(data.session?.user?.id ?? null, {
+              authUser: data.session?.user ?? null,
+              accessToken: data.session?.access_token ?? null,
+            })
+          );
         })
         .on('postgres_changes', { event: '*', schema: 'public', table: 'notifications' }, () => {
-          client.auth.getSession().then(({ data }) => refreshSupabaseData(data.session?.user?.id ?? null));
+          client.auth.getSession().then(({ data }) =>
+            refreshSupabaseData(data.session?.user?.id ?? null, {
+              authUser: data.session?.user ?? null,
+              accessToken: data.session?.access_token ?? null,
+            })
+          );
         })
         .subscribe();
       realtimeCleanup = () => {
@@ -689,16 +929,43 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         connected?: boolean;
         message?: string;
         publishedEventsAccessible?: number;
+        secretKeyConfigured?: boolean;
       };
-      if (res.ok && data.ok && data.connected) {
+      if (!res.ok || !data.ok || !data.connected) {
         return {
-          ok: true,
-          message: `Live Supabase connection verified (${data.publishedEventsAccessible ?? 0} accessible events).`,
+          ok: false,
+          message:
+            data.message || 'Supabase credentials are missing or database schema is not initialized.',
         };
       }
+
+      if (data.secretKeyConfigured) {
+        const verifyRes = await fetch('/api/health/supabase-verify', {
+          method: 'POST',
+          credentials: 'same-origin',
+        });
+        if (verifyRes.status !== 429) {
+          const verifyData = (await verifyRes.json()) as {
+            ok?: boolean;
+            verifiedReadWrite?: boolean;
+            message?: string;
+          };
+          if (!verifyRes.ok || !verifyData.ok || !verifyData.verifiedReadWrite) {
+            return {
+              ok: false,
+              message: verifyData.message || 'Supabase read/write verification failed.',
+            };
+          }
+          return {
+            ok: true,
+            message: `${verifyData.message} (${data.publishedEventsAccessible ?? 0} accessible events).`,
+          };
+        }
+      }
+
       return {
-        ok: false,
-        message: data.message || 'Supabase credentials are missing or database schema is not initialized.',
+        ok: true,
+        message: `Live Supabase read connection verified (${data.publishedEventsAccessible ?? 0} accessible events).`,
       };
     } catch (err) {
       return {
@@ -720,49 +987,187 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         (currentUser.role === 'organizer' && currentUser.organizerApproved))
   );
 
-  const profiles = mode === 'supabase' ? sbProfiles : demoState.profiles;
-  const events = mode === 'supabase' ? sbEvents : demoState.events;
-  const registrations = mode === 'supabase' ? sbRegistrations : demoState.registrations;
-  const bookmarks = mode === 'supabase' ? sbBookmarks : demoState.bookmarks;
-  const notices = mode === 'supabase' ? sbNotices : demoState.notices;
-  const lostFoundReports = mode === 'supabase' ? sbLostFound : demoState.lostFoundReports;
-  const lostFoundMessages = mode === 'supabase' ? sbLostFoundMsgs : demoState.lostFoundMessages;
-  const marketplaceListings = mode === 'supabase' ? sbMarketplace : demoState.marketplaceListings;
-  const marketplaceInquiries =
-    mode === 'supabase' ? sbMarketplaceInq : demoState.marketplaceInquiries;
-  const travelRequests = mode === 'supabase' ? sbTravel : demoState.travelRequests;
-  const travelJoinRequests = mode === 'supabase' ? sbTravelJoins : demoState.travelJoinRequests;
+  const demoProfileMap = useMemo(
+    () => new Map(demoState.profiles.map((p) => [p.id, p])),
+    [demoState.profiles]
+  );
+
+  const enrichedDemoEvents = useMemo(
+    () =>
+      demoState.events.map((evt) => {
+        const org = demoProfileMap.get(evt.organizerId);
+        if (!org) return evt;
+        return {
+          ...evt,
+          organizerAvatarUrl: evt.organizerAvatarUrl ?? org.avatarUrl,
+          organizerType: evt.organizerType ?? org.organizerType,
+          organizerOfficeLocation: evt.organizerOfficeLocation ?? org.officeLocation,
+          organizerOfficialEmail: evt.organizerOfficialEmail ?? org.officialContactEmail,
+          organizerWebsiteUrl: evt.organizerWebsiteUrl ?? org.websiteUrl,
+        };
+      }),
+    [demoState.events, demoProfileMap]
+  );
+
+  const enrichedDemoNotices = useMemo(
+    () =>
+      demoState.notices.map((notice) => {
+        const author = demoProfileMap.get(notice.authorId);
+        if (!author) return notice;
+        return {
+          ...notice,
+          authorAvatarUrl: notice.authorAvatarUrl ?? author.avatarUrl,
+          authorOrganizerType: notice.authorOrganizerType ?? author.organizerType,
+          authorOfficeLocation: notice.authorOfficeLocation ?? author.officeLocation,
+        };
+      }),
+    [demoState.notices, demoProfileMap]
+  );
+
+  const profiles = useMemo(() => {
+    if (mode !== 'supabase') return demoState.profiles;
+    const sbIds = new Set(sbProfiles.map((p) => p.id));
+    return [...sbProfiles, ...demoState.profiles.filter((p) => !sbIds.has(p.id))];
+  }, [mode, sbProfiles, demoState.profiles]);
+
+  const events = useMemo(() => {
+    if (mode !== 'supabase') return enrichedDemoEvents;
+    const sbIds = new Set(sbEvents.map((e) => e.id));
+    return [...sbEvents, ...enrichedDemoEvents.filter((e) => !sbIds.has(e.id))];
+  }, [mode, sbEvents, enrichedDemoEvents]);
+
+  const registrations = useMemo(() => {
+    if (mode !== 'supabase') return demoState.registrations;
+    const sbIds = new Set(sbRegistrations.map((r) => r.id));
+    return [...sbRegistrations, ...demoState.registrations.filter((r) => !sbIds.has(r.id))];
+  }, [mode, sbRegistrations, demoState.registrations]);
+
+  const bookmarks = useMemo(() => {
+    if (mode !== 'supabase') return demoState.bookmarks;
+    const sbIds = new Set(sbBookmarks.map((b) => b.id));
+    return [...sbBookmarks, ...demoState.bookmarks.filter((b) => !sbIds.has(b.id))];
+  }, [mode, sbBookmarks, demoState.bookmarks]);
+
+  const notices = useMemo(() => {
+    if (mode !== 'supabase') return enrichedDemoNotices;
+    const sbIds = new Set(sbNotices.map((n) => n.id));
+    return [...sbNotices, ...enrichedDemoNotices.filter((n) => !sbIds.has(n.id))];
+  }, [mode, sbNotices, enrichedDemoNotices]);
+
+  const lostFoundReports = useMemo(() => {
+    if (mode !== 'supabase') return demoState.lostFoundReports;
+    const sbIds = new Set(sbLostFound.map((r) => r.id));
+    return [...sbLostFound, ...demoState.lostFoundReports.filter((r) => !sbIds.has(r.id))];
+  }, [mode, sbLostFound, demoState.lostFoundReports]);
+
+  const lostFoundMessages = useMemo(() => {
+    if (mode !== 'supabase') return demoState.lostFoundMessages;
+    const sbIds = new Set(sbLostFoundMsgs.map((m) => m.id));
+    return [...sbLostFoundMsgs, ...demoState.lostFoundMessages.filter((m) => !sbIds.has(m.id))];
+  }, [mode, sbLostFoundMsgs, demoState.lostFoundMessages]);
+
+  const marketplaceListings = useMemo(() => {
+    if (mode !== 'supabase') return demoState.marketplaceListings;
+    const sbIds = new Set(sbMarketplace.map((l) => l.id));
+    return [...sbMarketplace, ...demoState.marketplaceListings.filter((l) => !sbIds.has(l.id))];
+  }, [mode, sbMarketplace, demoState.marketplaceListings]);
+
+  const marketplaceInquiries = useMemo(() => {
+    if (mode !== 'supabase') return demoState.marketplaceInquiries;
+    const sbIds = new Set(sbMarketplaceInq.map((i) => i.id));
+    return [...sbMarketplaceInq, ...demoState.marketplaceInquiries.filter((i) => !sbIds.has(i.id))];
+  }, [mode, sbMarketplaceInq, demoState.marketplaceInquiries]);
+
+  const travelRequests = useMemo(() => {
+    if (mode !== 'supabase') return demoState.travelRequests;
+    const sbIds = new Set(sbTravel.map((t) => t.id));
+    return [...sbTravel, ...demoState.travelRequests.filter((t) => !sbIds.has(t.id))];
+  }, [mode, sbTravel, demoState.travelRequests]);
+
+  const travelJoinRequests = useMemo(() => {
+    if (mode !== 'supabase') return demoState.travelJoinRequests;
+    const sbIds = new Set(sbTravelJoins.map((j) => j.id));
+    return [...sbTravelJoins, ...demoState.travelJoinRequests.filter((j) => !sbIds.has(j.id))];
+  }, [mode, sbTravelJoins, demoState.travelJoinRequests]);
+
   const connections = mode === 'supabase' ? sbConnections : demoState.connections;
   const communities = mode === 'supabase' ? sbCommunities : demoState.communities;
   const notifications = useMemo(() => {
-    const raw = mode === 'supabase' ? sbNotifications : demoState.notifications;
-    return currentUser ? raw.filter((n) => n.userId === currentUser.id) : [];
+    if (!currentUser) return [];
+    if (mode !== 'supabase') {
+      return demoState.notifications.filter((n) => n.userId === currentUser.id);
+    }
+    const sbIds = new Set(sbNotifications.map((n) => n.id));
+    return [
+      ...sbNotifications,
+      ...demoState.notifications.filter((n) => !sbIds.has(n.id)),
+    ].filter((n) => n.userId === currentUser.id);
   }, [mode, sbNotifications, demoState.notifications, currentUser]);
 
   // --------------------------------------------------------------------------
-  // AUTH ACTIONS
+  // AUTH ACTIONS (RAJAGIRI EMAIL + PASSWORD + DEMO MODE)
   // --------------------------------------------------------------------------
-  const signIn = async (email: string, password: string): Promise<ActionResult> => {
+  const clearAuthError = useCallback(() => {
+    setAuthError(null);
+  }, []);
+
+  const signIn = async (email: string, password: string): Promise<ActionResult<Profile>> => {
+    setAuthError(null);
+    const emailCheck = parseRajagiriEmailRole(email);
+    if (!emailCheck.valid) {
+      return {
+        ok: false,
+        error: emailCheck.error,
+        persistedTo: mode === 'supabase' ? 'supabase' : 'demo-local',
+      };
+    }
+
     if (mode === 'supabase' && supabase) {
-      const { error } = await supabase.auth.signInWithPassword({ email: email.trim(), password });
+      const { data, error } = await supabase.auth.signInWithPassword({
+        email: emailCheck.normalizedEmail,
+        password,
+      });
       if (error) return { ok: false, error: error.message, persistedTo: 'supabase' };
+      if (!data.user) {
+        return {
+          ok: false,
+          error: 'Supabase authentication succeeded, but no user session was returned.',
+          persistedTo: 'supabase',
+        };
+      }
+
+      const hydratedProfile = await refreshSupabaseData(data.user.id, {
+        authUser: data.user,
+        accessToken: data.session?.access_token ?? null,
+      });
+
+      if (!hydratedProfile) {
+        return {
+          ok: false,
+          error:
+            'Signed in to Supabase Auth, but your campus profile could not be loaded from the database. Ensure the Campus Connect SQL migrations are applied.',
+          persistedTo: 'supabase',
+        };
+      }
+
       pushToast('Signed in via Supabase Auth.', 'success');
-      return { ok: true, persistedTo: 'supabase' };
+      return { ok: true, data: hydratedProfile, persistedTo: 'supabase' };
     }
 
     const match = demoState.profiles.find(
-      (p) => p.email.toLowerCase() === email.trim().toLowerCase()
+      (p) => p.email.toLowerCase() === emailCheck.normalizedEmail
     );
     if (!match) {
       return {
         ok: false,
-        error: 'No demo profile found with that email. Use a quick Demo Sign-In option or register a new demo student.',
+        error:
+          'No demo account found with that Rajagiri email. Register below or use a Demo Workspace preset.',
         persistedTo: 'demo-local',
       };
     }
     setDemoState((prev) => ({ ...prev, currentUserId: match.id }));
     pushToast(`Signed in as ${match.fullName} (Demo Mode).`, 'info');
-    return { ok: true, persistedTo: 'demo-local' };
+    return { ok: true, data: match, persistedTo: 'demo-local' };
   };
 
   const signUp = async ({
@@ -772,19 +1177,40 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   }: {
     email: string;
     password: string;
-    fullName: string;
+    fullName?: string;
   }): Promise<ActionResult<{ needsEmailVerification: boolean }>> => {
-    const normalizedEmail = email.trim().toLowerCase();
+    setAuthError(null);
+    const emailCheck = parseRajagiriEmailRole(email);
+    if (!emailCheck.valid || !emailCheck.accountType) {
+      return {
+        ok: false,
+        error: emailCheck.error,
+        persistedTo: mode === 'supabase' ? 'supabase' : 'demo-local',
+      };
+    }
+
+    const inferred = inferIdentityFromRajagiriEmail(emailCheck.normalizedEmail, fullName);
+    const resolvedName = fullName?.trim() || inferred.inferredName;
+
     if (mode === 'supabase' && supabase) {
       const { data, error } = await supabase.auth.signUp({
-        email: normalizedEmail,
+        email: emailCheck.normalizedEmail,
         password,
         options: {
-          data: { full_name: fullName.trim() },
+          emailRedirectTo: `${window.location.origin}/login`,
+          data: {
+            full_name: resolvedName,
+          },
         },
       });
       if (error) return { ok: false, error: error.message, persistedTo: 'supabase' };
       const needsEmailVerification = !data.session;
+      if (data.session && data.user) {
+        await refreshSupabaseData(data.user.id, {
+          authUser: data.user,
+          accessToken: data.session.access_token,
+        });
+      }
       return {
         ok: true,
         data: { needsEmailVerification },
@@ -792,26 +1218,27 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       };
     }
 
-    if (demoState.profiles.some((p) => p.email.toLowerCase() === normalizedEmail)) {
+    if (demoState.profiles.some((p) => p.email.toLowerCase() === emailCheck.normalizedEmail)) {
       return {
         ok: false,
-        error: 'An account with this college email already exists in Demo Mode.',
+        error: 'An account with this Rajagiri email already exists in Demo Mode.',
         persistedTo: 'demo-local',
       };
     }
 
+    const isFacultyOrClub = emailCheck.accountType === 'organizer';
     const newProfile: Profile = {
-      id: `demo-student-${crypto.randomUUID().slice(0, 8)}`,
-      email: normalizedEmail,
-      fullName: fullName.trim(),
-      role: 'student',
-      organizerApproved: false,
+      id: `${isFacultyOrClub ? 'demo-org' : 'demo-student'}-${crypto.randomUUID().slice(0, 8)}`,
+      email: emailCheck.normalizedEmail,
+      fullName: resolvedName,
+      role: isFacultyOrClub ? 'organizer' : 'student',
+      organizerApproved: isFacultyOrClub,
       collegeVerified: true,
       onboardingCompleted: false,
-      department: '',
-      semester: 1,
+      department: inferred.inferredDepartment || '',
+      semester: inferred.inferredSemester || (isFacultyOrClub ? 8 : 2),
       bio: '',
-      technicalDomains: [],
+      technicalDomains: inferred.inferredDomains,
       interests: [],
       skills: [],
       expertise: [],
@@ -829,7 +1256,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
           id: `notif-${crypto.randomUUID().slice(0, 8)}`,
           userId: newProfile.id,
           title: 'Welcome to Campus Connect',
-          body: 'Complete your department and technical domain preferences to unlock personalized event matching.',
+          body: `Identified as ${inferred.classificationLabel}. Complete your profile setup to unlock Campus Connect.`,
           category: 'system',
           linkPath: '/onboarding',
           isRead: false,
@@ -839,7 +1266,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       ],
     }));
 
-    pushToast('Demo student account created locally.', 'info');
+    pushToast(`Demo ${inferred.classificationLabel} account created locally.`, 'info');
     return { ok: true, data: { needsEmailVerification: false }, persistedTo: 'demo-local' };
   };
 
@@ -852,7 +1279,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     }
     if (preset === 'organizer') {
       setDemoState((prev) => ({ ...prev, currentUserId: 'demo-organizer-1' }));
-      pushToast('Signed in as Dr. Karthik Menon (Approved Organizer Demo).', 'info');
+      pushToast('Signed in as IEEE Student Branch RSET (Approved Organizer Demo).', 'info');
       return;
     }
     const freshId = 'demo-student-new';
@@ -860,7 +1287,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       const exists = prev.profiles.some((p) => p.id === freshId);
       const freshProfile: Profile = {
         id: freshId,
-        email: 'kavya.s@mec.ac.in',
+        email: 'kavya.s@rajagiri.edu.in',
         fullName: 'Kavya S.',
         role: 'student',
         organizerApproved: false,
@@ -926,20 +1353,48 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const updateProfile = async (updates: Partial<Profile>): Promise<ActionResult> => {
     if (!currentUser) return { ok: false, error: 'Sign in required.', persistedTo: mode === 'supabase' ? 'supabase' : 'demo-local' };
 
+    const nextAvatarUrl =
+      updates.avatarUrl !== undefined ? updates.avatarUrl || null : currentUser.avatarUrl ?? null;
+    const nextOrganizerType =
+      updates.organizerType !== undefined
+        ? updates.organizerType || null
+        : currentUser.organizerType ?? null;
+    const nextAdvisorEmail =
+      updates.facultyAdvisorEmail !== undefined
+        ? updates.facultyAdvisorEmail.trim() || null
+        : currentUser.facultyAdvisorEmail?.trim() || null;
+    const nextOfficialEmail =
+      updates.officialContactEmail !== undefined
+        ? updates.officialContactEmail.trim() || null
+        : currentUser.officialContactEmail?.trim() || null;
+    const nextWebsiteUrl =
+      updates.websiteUrl !== undefined
+        ? updates.websiteUrl.trim() || null
+        : currentUser.websiteUrl?.trim() || null;
+
     if (mode === 'supabase' && supabase) {
       const { error } = await supabase
         .from('profiles')
         .update({
           full_name: updates.fullName ?? currentUser.fullName,
-          department: updates.department ?? currentUser.department,
+          department: normalizeDepartmentName(updates.department ?? currentUser.department),
           semester: updates.semester ?? currentUser.semester,
-          avatar_url: updates.avatarUrl ?? currentUser.avatarUrl ?? null,
+          avatar_url: nextAvatarUrl,
           bio: updates.bio ?? currentUser.bio,
           technical_domains: updates.technicalDomains ?? currentUser.technicalDomains,
           interests: updates.interests ?? currentUser.interests,
           skills: updates.skills ?? currentUser.skills,
           expertise: updates.expertise ?? currentUser.expertise,
           projects: updates.projects ?? currentUser.projects,
+          organizer_type: nextOrganizerType,
+          designation: updates.designation ?? currentUser.designation ?? '',
+          faculty_advisor_email: nextAdvisorEmail,
+          official_contact_email: nextOfficialEmail,
+          office_location: updates.officeLocation ?? currentUser.officeLocation ?? '',
+          typical_event_formats:
+            updates.typicalEventFormats ?? currentUser.typicalEventFormats ?? [],
+          target_audience: updates.targetAudience ?? currentUser.targetAudience ?? [],
+          website_url: nextWebsiteUrl,
           onboarding_completed: updates.onboardingCompleted ?? currentUser.onboardingCompleted,
         })
         .eq('id', currentUser.id);
@@ -953,7 +1408,18 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     setDemoState((prev) => ({
       ...prev,
       profiles: prev.profiles.map((p) =>
-        p.id === currentUser.id ? { ...p, ...updates } : p
+        p.id === currentUser.id
+          ? {
+              ...p,
+              ...updates,
+              department: normalizeDepartmentName(updates.department ?? p.department),
+              avatarUrl: nextAvatarUrl ?? undefined,
+              organizerType: nextOrganizerType ?? undefined,
+              facultyAdvisorEmail: nextAdvisorEmail ?? undefined,
+              officialContactEmail: nextOfficialEmail ?? undefined,
+              websiteUrl: nextWebsiteUrl ?? undefined,
+            }
+          : p
       ),
     }));
     pushToast('Profile updated locally (Demo Mode).', 'success');
@@ -974,25 +1440,32 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       };
     }
 
+    const evenTargets = payload.targetSemesters.filter((s) => EVEN_SEMESTERS.includes(s));
+    const safeTargetSemesters = evenTargets.length > 0 ? evenTargets : EVEN_SEMESTERS;
+    const sanitizedPayload = {
+      ...payload,
+      targetSemesters: safeTargetSemesters,
+    };
+
     if (mode === 'supabase' && supabase) {
       const { data, error } = await supabase
         .from('events')
         .insert({
           organizer_id: currentUser.id,
-          title: payload.title,
-          description: payload.description,
-          event_type: payload.eventType,
-          venue: payload.venue,
-          start_at: payload.startAt,
-          end_at: payload.endAt,
-          registration_deadline: payload.registrationDeadline,
-          banner_url: payload.bannerUrl ?? null,
-          target_departments: payload.targetDepartments,
-          target_semesters: payload.targetSemesters,
-          eligibility: payload.eligibility,
-          external_registration_url: payload.externalRegistrationUrl ?? null,
-          max_capacity: payload.maxCapacity ?? null,
-          status: payload.status,
+          title: sanitizedPayload.title,
+          description: sanitizedPayload.description,
+          event_type: sanitizedPayload.eventType,
+          venue: sanitizedPayload.venue,
+          start_at: sanitizedPayload.startAt,
+          end_at: sanitizedPayload.endAt,
+          registration_deadline: sanitizedPayload.registrationDeadline,
+          banner_url: sanitizedPayload.bannerUrl ?? null,
+          target_departments: sanitizedPayload.targetDepartments,
+          target_semesters: sanitizedPayload.targetSemesters,
+          eligibility: sanitizedPayload.eligibility,
+          external_registration_url: sanitizedPayload.externalRegistrationUrl ?? null,
+          max_capacity: sanitizedPayload.maxCapacity ?? null,
+          status: sanitizedPayload.status,
         })
         .select()
         .single();
@@ -1001,9 +1474,9 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         return { ok: false, error: error?.message ?? 'Failed to create event.', persistedTo: 'supabase' };
       }
 
-      if (payload.domains.length > 0) {
+      if (sanitizedPayload.domains.length > 0) {
         await supabase.from('event_domains').insert(
-          payload.domains.map((domain) => ({ event_id: data.id, domain }))
+          sanitizedPayload.domains.map((domain) => ({ event_id: data.id, domain }))
         );
       }
 
@@ -1013,7 +1486,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         ok: true,
         persistedTo: 'supabase',
         data: {
-          ...payload,
+          ...sanitizedPayload,
           id: String(data.id),
           organizerId: currentUser.id,
           organizerName: currentUser.fullName,
@@ -1024,7 +1497,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     }
 
     const created: CampusEvent = {
-      ...payload,
+      ...sanitizedPayload,
       id: `evt-${crypto.randomUUID().slice(0, 8)}`,
       organizerId: currentUser.id,
       organizerName: currentUser.fullName,
@@ -1053,24 +1526,39 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       };
     }
 
+    const nextTargetSemesters = updates.targetSemesters
+      ? (() => {
+          const even = updates.targetSemesters.filter((s) => EVEN_SEMESTERS.includes(s));
+          return even.length > 0 ? even : EVEN_SEMESTERS;
+        })()
+      : undefined;
+    const sanitizedUpdates = nextTargetSemesters
+      ? { ...updates, targetSemesters: nextTargetSemesters }
+      : updates;
+
     if (mode === 'supabase' && supabase) {
       const { error } = await supabase
         .from('events')
         .update({
-          title: updates.title,
-          description: updates.description,
-          event_type: updates.eventType,
-          venue: updates.venue,
-          start_at: updates.startAt,
-          end_at: updates.endAt,
-          registration_deadline: updates.registrationDeadline,
-          banner_url: updates.bannerUrl,
-          target_departments: updates.targetDepartments,
-          target_semesters: updates.targetSemesters,
-          eligibility: updates.eligibility,
-          external_registration_url: updates.externalRegistrationUrl,
-          max_capacity: updates.maxCapacity,
-          status: updates.status,
+          title: sanitizedUpdates.title,
+          description: sanitizedUpdates.description,
+          event_type: sanitizedUpdates.eventType,
+          venue: sanitizedUpdates.venue,
+          start_at: sanitizedUpdates.startAt,
+          end_at: sanitizedUpdates.endAt,
+          registration_deadline: sanitizedUpdates.registrationDeadline,
+          banner_url:
+            'bannerUrl' in sanitizedUpdates ? (sanitizedUpdates.bannerUrl || null) : undefined,
+          target_departments: sanitizedUpdates.targetDepartments,
+          target_semesters: sanitizedUpdates.targetSemesters,
+          eligibility: sanitizedUpdates.eligibility,
+          external_registration_url:
+            'externalRegistrationUrl' in sanitizedUpdates
+              ? (sanitizedUpdates.externalRegistrationUrl || null)
+              : undefined,
+          max_capacity:
+            'maxCapacity' in sanitizedUpdates ? (sanitizedUpdates.maxCapacity ?? null) : undefined,
+          status: sanitizedUpdates.status,
         })
         .eq('id', eventId);
 
@@ -1132,11 +1620,12 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       };
     }
 
+    const targetEvent = events.find((e) => e.id === eventId);
     const existing = bookmarks.find(
       (b) => b.eventId === eventId && b.studentId === currentUser.id
     );
 
-    if (mode === 'supabase' && supabase) {
+    if (mode === 'supabase' && supabase && !targetEvent?.isDemo) {
       if (existing) {
         const { error } = await supabase.from('event_bookmarks').delete().eq('id', existing.id);
         if (error) return { ok: false, error: error.message, persistedTo: 'supabase' };
@@ -1165,7 +1654,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
             },
           ],
     }));
-    pushToast(existing ? 'Removed bookmark (Demo Mode).' : 'Event bookmarked (Demo Mode).', 'info');
+    pushToast(existing ? 'Removed bookmark.' : 'Event bookmarked.', 'info');
     return { ok: true, persistedTo: 'demo-local' };
   };
 
@@ -1178,7 +1667,41 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       };
     }
 
-    if (mode === 'supabase' && supabase) {
+    const targetEvent = events.find((e) => e.id === eventId);
+    if (targetEvent && currentUser.role === 'student') {
+      const evenTargets = targetEvent.targetSemesters.filter((s) =>
+        EVEN_SEMESTERS.includes(s)
+      );
+      const allowedSemesters = evenTargets.length > 0 ? evenTargets : EVEN_SEMESTERS;
+      if (!allowedSemesters.includes(currentUser.semester)) {
+        const message = `This event is open to even-semester students (${allowedSemesters
+          .map((s) => `S${s}`)
+          .join(', ')}) only.`;
+        pushToast(message, 'warning');
+        return {
+          ok: false,
+          error: message,
+          persistedTo: mode === 'supabase' ? 'supabase' : 'demo-local',
+        };
+      }
+    }
+
+    const existingReg = registrations.find(
+      (r) => r.eventId === eventId && r.studentId === currentUser.id
+    );
+    if (
+      targetEvent?.maxCapacity &&
+      (!existingReg || existingReg.status === 'cancelled') &&
+      targetEvent.registrationCount >= targetEvent.maxCapacity
+    ) {
+      return {
+        ok: false,
+        error: 'This event has reached maximum capacity.',
+        persistedTo: mode === 'supabase' ? 'supabase' : 'demo-local',
+      };
+    }
+
+    if (mode === 'supabase' && supabase && !targetEvent?.isDemo) {
       const { error } = await supabase.from('event_registrations').upsert(
         {
           event_id: eventId,
@@ -1189,6 +1712,15 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         { onConflict: 'event_id,student_id' }
       );
       if (error) return { ok: false, error: error.message, persistedTo: 'supabase' };
+
+      await supabase.from('notifications').insert({
+        user_id: currentUser.id,
+        title: `Registered: ${targetEvent?.title ?? 'Campus Event'}`,
+        body: `Your seat is reserved at ${targetEvent?.venue ?? 'Campus Venue'}.`,
+        category: 'event',
+        link_path: `/events/${eventId}`,
+      });
+
       await refreshSupabaseData(currentUser.id);
       pushToast('Registration confirmed in Supabase.', 'success');
       return { ok: true, persistedTo: 'supabase' };
@@ -1197,7 +1729,6 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     const existing = demoState.registrations.find(
       (r) => r.eventId === eventId && r.studentId === currentUser.id
     );
-    const targetEvent = demoState.events.find((e) => e.id === eventId);
 
     setDemoState((prev) => ({
       ...prev,
@@ -1253,7 +1784,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       };
     }
 
-    if (mode === 'supabase' && supabase) {
+    const targetEvent = events.find((e) => e.id === eventId);
+    if (mode === 'supabase' && supabase && !targetEvent?.isDemo) {
       const { error } = await supabase
         .from('event_registrations')
         .update({ status: 'cancelled' })
@@ -1505,9 +2037,32 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     return { ok: true, persistedTo: 'demo-local' };
   };
 
-  const sendLostFoundMessage = async (reportId: string, message: string): Promise<ActionResult> => {
+  const deleteLostFoundReport = async (reportId: string): Promise<ActionResult> => {
     if (!currentUser) return { ok: false, error: 'Sign in required.', persistedTo: mode === 'supabase' ? 'supabase' : 'demo-local' };
     if (mode === 'supabase' && supabase) {
+      const { error } = await supabase
+        .from('lost_found_reports')
+        .delete()
+        .eq('id', reportId)
+        .eq('reporter_id', currentUser.id);
+      if (error) return { ok: false, error: error.message, persistedTo: 'supabase' };
+      await refreshSupabaseData(currentUser.id);
+      pushToast('Report removed.', 'info');
+      return { ok: true, persistedTo: 'supabase' };
+    }
+    setDemoState((prev) => ({
+      ...prev,
+      lostFoundReports: prev.lostFoundReports.filter((r) => r.id !== reportId),
+      lostFoundMessages: prev.lostFoundMessages.filter((m) => m.reportId !== reportId),
+    }));
+    pushToast('Report removed locally (Demo Mode).', 'info');
+    return { ok: true, persistedTo: 'demo-local' };
+  };
+
+  const sendLostFoundMessage = async (reportId: string, message: string): Promise<ActionResult> => {
+    if (!currentUser) return { ok: false, error: 'Sign in required.', persistedTo: mode === 'supabase' ? 'supabase' : 'demo-local' };
+    const targetReport = lostFoundReports.find((r) => r.id === reportId);
+    if (mode === 'supabase' && supabase && !targetReport?.isDemo) {
       const { error } = await supabase.from('lost_found_messages').insert({
         report_id: reportId,
         sender_id: currentUser.id,
@@ -1629,6 +2184,28 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     return { ok: true, persistedTo: 'demo-local' };
   };
 
+  const deleteMarketplaceListing = async (listingId: string): Promise<ActionResult> => {
+    if (!currentUser) return { ok: false, error: 'Sign in required.', persistedTo: mode === 'supabase' ? 'supabase' : 'demo-local' };
+    if (mode === 'supabase' && supabase) {
+      const { error } = await supabase
+        .from('marketplace_listings')
+        .delete()
+        .eq('id', listingId)
+        .eq('seller_id', currentUser.id);
+      if (error) return { ok: false, error: error.message, persistedTo: 'supabase' };
+      await refreshSupabaseData(currentUser.id);
+      pushToast('Listing deleted.', 'info');
+      return { ok: true, persistedTo: 'supabase' };
+    }
+    setDemoState((prev) => ({
+      ...prev,
+      marketplaceListings: prev.marketplaceListings.filter((l) => l.id !== listingId),
+      marketplaceInquiries: prev.marketplaceInquiries.filter((i) => i.listingId !== listingId),
+    }));
+    pushToast('Listing deleted locally (Demo Mode).', 'info');
+    return { ok: true, persistedTo: 'demo-local' };
+  };
+
   const createMarketplaceInquiry = async (payload: {
     listingId: string;
     inquiryType: MarketplaceInquiry['inquiryType'];
@@ -1636,7 +2213,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     offeredItem?: string;
   }): Promise<ActionResult> => {
     if (!currentUser) return { ok: false, error: 'Sign in required.', persistedTo: mode === 'supabase' ? 'supabase' : 'demo-local' };
-    if (mode === 'supabase' && supabase) {
+    const targetListing = marketplaceListings.find((l) => l.id === payload.listingId);
+    if (mode === 'supabase' && supabase && !targetListing?.isDemo) {
       const { error } = await supabase.from('marketplace_inquiries').insert({
         listing_id: payload.listingId,
         buyer_id: currentUser.id,
@@ -1754,8 +2332,9 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     message: string
   ): Promise<ActionResult> => {
     if (!currentUser) return { ok: false, error: 'Sign in required.', persistedTo: mode === 'supabase' ? 'supabase' : 'demo-local' };
+    const targetTrip = travelRequests.find((t) => t.id === travelRequestId);
 
-    if (mode === 'supabase' && supabase) {
+    if (mode === 'supabase' && supabase && !targetTrip?.isDemo) {
       const { error } = await supabase.from('travel_join_requests').upsert(
         {
           travel_request_id: travelRequestId,
@@ -1807,11 +2386,45 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     if (!currentUser) return { ok: false, error: 'Sign in required.', persistedTo: mode === 'supabase' ? 'supabase' : 'demo-local' };
 
     if (mode === 'supabase' && supabase) {
+      const joinReq = travelJoinRequests.find((j) => j.id === joinRequestId);
+      const parentTrip = joinReq
+        ? travelRequests.find((t) => t.id === joinReq.travelRequestId)
+        : undefined;
+
       const { error } = await supabase
         .from('travel_join_requests')
         .update({ status: decision })
         .eq('id', joinRequestId);
       if (error) return { ok: false, error: error.message, persistedTo: 'supabase' };
+
+      if (decision === 'accepted' && joinReq && parentTrip) {
+        const remaining = Math.max(0, parentTrip.availableSeats - joinReq.seatsRequested);
+        await supabase
+          .from('travel_requests')
+          .update({
+            available_seats: remaining,
+            status: remaining === 0 ? 'full' : parentTrip.status,
+          })
+          .eq('id', parentTrip.id)
+          .eq('creator_id', currentUser.id);
+      }
+
+      if (joinReq && parentTrip) {
+        await supabase.from('notifications').insert({
+          user_id: joinReq.requesterId,
+          title:
+            decision === 'accepted'
+              ? `Travel Buddy Accepted: ${parentTrip.destination}`
+              : `Travel Request Declined: ${parentTrip.destination}`,
+          body:
+            decision === 'accepted'
+              ? `${currentUser.fullName} accepted your seat request. Coordinator contact is now unlocked.`
+              : `${currentUser.fullName} declined your join request for ${parentTrip.travelDate}.`,
+          category: 'travel',
+          link_path: '/travel',
+        });
+      }
+
       await refreshSupabaseData(currentUser.id);
       pushToast(`Companion request ${decision}.`, 'success');
       return { ok: true, persistedTo: 'supabase' };
@@ -1866,17 +2479,42 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     return { ok: true, persistedTo: 'demo-local' };
   };
 
+  const deleteTravelRequest = async (travelRequestId: string): Promise<ActionResult> => {
+    if (!currentUser) return { ok: false, error: 'Sign in required.', persistedTo: mode === 'supabase' ? 'supabase' : 'demo-local' };
+    if (mode === 'supabase' && supabase) {
+      const { error } = await supabase
+        .from('travel_requests')
+        .delete()
+        .eq('id', travelRequestId)
+        .eq('creator_id', currentUser.id);
+      if (error) return { ok: false, error: error.message, persistedTo: 'supabase' };
+      await refreshSupabaseData(currentUser.id);
+      pushToast('Travel request deleted.', 'info');
+      return { ok: true, persistedTo: 'supabase' };
+    }
+    setDemoState((prev) => ({
+      ...prev,
+      travelRequests: prev.travelRequests.filter((t) => t.id !== travelRequestId),
+      travelJoinRequests: prev.travelJoinRequests.filter(
+        (j) => j.travelRequestId !== travelRequestId
+      ),
+    }));
+    pushToast('Travel request deleted locally (Demo Mode).', 'info');
+    return { ok: true, persistedTo: 'demo-local' };
+  };
+
   const flagTravelRequest = async (travelRequestId: string): Promise<ActionResult> => {
     if (!currentUser) return { ok: false, error: 'Sign in required.', persistedTo: mode === 'supabase' ? 'supabase' : 'demo-local' };
     const target = travelRequests.find((t) => t.id === travelRequestId);
     if (!target) return { ok: false, error: 'Trip not found.', persistedTo: mode === 'supabase' ? 'supabase' : 'demo-local' };
 
-    if (mode === 'supabase' && supabase) {
-      const { error } = await supabase
-        .from('travel_requests')
-        .update({ flagged_count: target.flaggedCount + 1 })
-        .eq('id', travelRequestId);
-      if (error) return { ok: false, error: error.message, persistedTo: 'supabase' };
+    if (mode === 'supabase' && supabase && !target.isDemo) {
+      const { error: rpcError } = await supabase.rpc('flag_travel_request', {
+        trip_id: travelRequestId,
+      });
+      if (rpcError) {
+        return { ok: false, error: rpcError.message, persistedTo: 'supabase' };
+      }
       await refreshSupabaseData(currentUser.id);
       pushToast('Report submitted for moderation review.', 'warning');
       return { ok: true, persistedTo: 'supabase' };
@@ -1905,6 +2543,15 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         message,
       });
       if (error) return { ok: false, error: error.message, persistedTo: 'supabase' };
+
+      await supabase.from('notifications').insert({
+        user_id: recipientId,
+        title: `New Teammate Request from ${currentUser.fullName}`,
+        body: message || `${currentUser.fullName} wants to connect with you on Campus Connect.`,
+        category: 'community',
+        link_path: '/community',
+      });
+
       await refreshSupabaseData(currentUser.id);
       pushToast('Connection request sent.', 'success');
       return { ok: true, persistedTo: 'supabase' };
@@ -2026,15 +2673,17 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
     if (mode === 'supabase' && supabase) {
       if (isMember) {
-        await supabase
+        const { error } = await supabase
           .from('community_members')
           .delete()
           .eq('community_id', communityId)
           .eq('member_id', currentUser.id);
+        if (error) return { ok: false, error: error.message, persistedTo: 'supabase' };
       } else {
-        await supabase
+        const { error } = await supabase
           .from('community_members')
           .insert({ community_id: communityId, member_id: currentUser.id });
+        if (error) return { ok: false, error: error.message, persistedTo: 'supabase' };
       }
       await refreshSupabaseData(currentUser.id);
       pushToast(isMember ? 'Left community.' : 'Joined community.', 'success');
@@ -2063,7 +2712,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   // --------------------------------------------------------------------------
   const markNotificationRead = async (notificationId: string): Promise<ActionResult> => {
     if (!currentUser) return { ok: false, error: 'Sign in required.', persistedTo: mode === 'supabase' ? 'supabase' : 'demo-local' };
-    if (mode === 'supabase' && supabase) {
+    if (mode === 'supabase' && supabase && !notificationId.startsWith('notif-')) {
       const { error } = await supabase
         .from('notifications')
         .update({ is_read: true })
@@ -2084,6 +2733,12 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
   const markAllNotificationsRead = async (): Promise<ActionResult> => {
     if (!currentUser) return { ok: false, error: 'Sign in required.', persistedTo: mode === 'supabase' ? 'supabase' : 'demo-local' };
+    setDemoState((prev) => ({
+      ...prev,
+      notifications: prev.notifications.map((n) =>
+        n.userId === currentUser.id ? { ...n, isRead: true } : n
+      ),
+    }));
     if (mode === 'supabase' && supabase) {
       const { error } = await supabase
         .from('notifications')
@@ -2094,12 +2749,6 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       await refreshSupabaseData(currentUser.id);
       return { ok: true, persistedTo: 'supabase' };
     }
-    setDemoState((prev) => ({
-      ...prev,
-      notifications: prev.notifications.map((n) =>
-        n.userId === currentUser.id ? { ...n, isRead: true } : n
-      ),
-    }));
     pushToast('All notifications marked as read.', 'info');
     return { ok: true, persistedTo: 'demo-local' };
   };
@@ -2131,6 +2780,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     connections,
     communities,
     notifications,
+    clearAuthError,
     signIn,
     signUp,
     signInDemo,
@@ -2148,14 +2798,17 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     deleteNotice,
     createLostFoundReport,
     markLostFoundRecovered,
+    deleteLostFoundReport,
     sendLostFoundMessage,
     createMarketplaceListing,
     updateMarketplaceStatus,
+    deleteMarketplaceListing,
     createMarketplaceInquiry,
     createTravelRequest,
     requestToJoinTravel,
     respondToTravelJoinRequest,
     cancelTravelRequest,
+    deleteTravelRequest,
     flagTravelRequest,
     sendConnectionRequest,
     respondToConnection,

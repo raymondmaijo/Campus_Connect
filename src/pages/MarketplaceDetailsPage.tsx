@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
-import { ArrowLeft, Package, ShoppingBag } from 'lucide-react';
-import { EmptyState } from '../components/ui/StateViews';
+import { ArrowLeft, Package, ShoppingBag, Trash2 } from 'lucide-react';
+import { ConfirmDialog, EmptyState } from '../components/ui/StateViews';
 import { useApp } from '../context/AppContext';
 import { formatDateShort } from '../utils/recommendations';
 
@@ -13,11 +13,13 @@ export const MarketplaceDetailsPage: React.FC = () => {
     marketplaceListings,
     marketplaceInquiries,
     updateMarketplaceStatus,
+    deleteMarketplaceListing,
     createMarketplaceInquiry,
   } = useApp();
 
   const [message, setMessage] = useState('');
   const [offeredItem, setOfferedItem] = useState('');
+  const [confirmDeleteOpen, setConfirmDeleteOpen] = useState(false);
 
   const listing = marketplaceListings.find((l) => l.id === listingId);
   if (!listing) {
@@ -164,6 +166,14 @@ export const MarketplaceDetailsPage: React.FC = () => {
                   Mark {st}
                 </button>
               ))}
+              <button
+                type="button"
+                onClick={() => setConfirmDeleteOpen(true)}
+                className="inline-flex items-center gap-1.5 rounded-lg border border-red-200 px-3.5 py-2 text-xs font-semibold text-[#DC2626] hover:bg-red-50"
+              >
+                <Trash2 className="h-3.5 w-3.5" />
+                Delete Listing
+              </button>
             </div>
             {inquiries.length > 0 && (
               <div className="space-y-2 pt-2">
@@ -217,6 +227,21 @@ export const MarketplaceDetailsPage: React.FC = () => {
           </form>
         )}
       </div>
+
+      <ConfirmDialog
+        open={confirmDeleteOpen}
+        title="Delete this marketplace listing?"
+        description="This permanently removes your item and any associated inquiries."
+        confirmLabel="Delete Listing"
+        danger
+        onCancel={() => setConfirmDeleteOpen(false)}
+        onConfirm={() => {
+          setConfirmDeleteOpen(false);
+          void deleteMarketplaceListing(listing.id).then((res) => {
+            if (res.ok) navigate('/marketplace');
+          });
+        }}
+      />
     </div>
   );
 };

@@ -2,15 +2,20 @@ import React, { useMemo, useState } from 'react';
 import { Megaphone, Plus, Search } from 'lucide-react';
 import { NoticeCard } from '../components/cards/NoticeCard';
 import { ConfirmDialog, EmptyState, ErrorBanner } from '../components/ui/StateViews';
-import { ENGINEERING_DEPARTMENTS, NOTICE_CATEGORIES } from '../constants/campus';
+import {
+  ENGINEERING_DEPARTMENTS,
+  NOTICE_CATEGORIES,
+  formatDepartmentWithCode,
+} from '../constants/campus';
 import { useApp } from '../context/AppContext';
 import { NoticeCategory } from '../types/campus';
 
 export const NoticesPage: React.FC = () => {
-  const { notices, isOrganizer, createNotice, deleteNotice } = useApp();
+  const { currentUser, notices, isOrganizer, createNotice, deleteNotice } = useApp();
 
   const [category, setCategory] = useState<'all' | NoticeCategory>('all');
   const [departmentFilter, setDepartmentFilter] = useState('all');
+  const [sortBy, setSortBy] = useState<'pinned' | 'newest' | 'oldest'>('pinned');
   const [search, setSearch] = useState('');
   const [showForm, setShowForm] = useState(false);
 
@@ -24,7 +29,7 @@ export const NoticesPage: React.FC = () => {
 
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase();
-    return notices.filter((n) => {
+    const list = notices.filter((n) => {
       if (category !== 'all' && n.category !== category) return false;
       if (
         departmentFilter !== 'all' &&
@@ -42,7 +47,17 @@ export const NoticesPage: React.FC = () => {
       }
       return true;
     });
-  }, [notices, category, departmentFilter, search]);
+
+    return [...list].sort((a, b) => {
+      if (sortBy === 'pinned' && a.isPinned !== b.isPinned) {
+        return a.isPinned ? -1 : 1;
+      }
+      if (sortBy === 'oldest') {
+        return new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime();
+      }
+      return new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime();
+    });
+  }, [notices, category, departmentFilter, sortBy, search]);
 
   const handlePublish = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -129,10 +144,10 @@ export const NoticesPage: React.FC = () => {
                 onChange={(e) => setTargetDept(e.target.value)}
                 className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm focus:border-[#2563EB] focus:outline-none"
               >
-                <option value="">All Engineering Departments</option>
+                <option value="">All 9 Engineering Domains</option>
                 {ENGINEERING_DEPARTMENTS.map((dept) => (
                   <option key={dept} value={dept}>
-                    {dept}
+                    {formatDepartmentWithCode(dept)}
                   </option>
                 ))}
               </select>
@@ -205,12 +220,23 @@ export const NoticesPage: React.FC = () => {
             onChange={(e) => setDepartmentFilter(e.target.value)}
             className="rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs font-medium text-[#0F172A]"
           >
-            <option value="all">All Departments</option>
+            <option value="all">All 9 B.Tech Domains</option>
             {ENGINEERING_DEPARTMENTS.map((d) => (
               <option key={d} value={d}>
-                {d}
+                {formatDepartmentWithCode(d)}
               </option>
             ))}
+          </select>
+
+          <select
+            aria-label="Sort notices"
+            value={sortBy}
+            onChange={(e) => setSortBy(e.target.value as 'pinned' | 'newest' | 'oldest')}
+            className="rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs font-medium text-[#0F172A]"
+          >
+            <option value="pinned">Pinned &amp; Newest</option>
+            <option value="newest">Newest First</option>
+            <option value="oldest">Oldest First</option>
           </select>
 
           <div className="relative">
@@ -238,7 +264,10 @@ export const NoticesPage: React.FC = () => {
             <NoticeCard
               key={notice.id}
               notice={notice}
-              canDelete={isOrganizer}
+              canDelete={
+                isOrganizer &&
+                (notice.authorId === currentUser?.id || currentUser?.role === 'admin')
+              }
               onDelete={(id) => setDeleteTargetId(id)}
             />
           ))}

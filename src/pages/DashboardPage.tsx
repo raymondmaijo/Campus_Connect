@@ -7,13 +7,16 @@ import {
   Car,
   Megaphone,
   PackageSearch,
+  Settings,
+  ShieldCheck,
   ShoppingBag,
   Sparkles,
-  Users,
+  UserCircle,
 } from 'lucide-react';
 import { EventCard } from '../components/cards/EventCard';
 import { NoticeCard } from '../components/cards/NoticeCard';
 import { EmptyState, LoadingSkeleton } from '../components/ui/StateViews';
+import { getOrganizerTypeLabel } from '../constants/campus';
 import { useApp } from '../context/AppContext';
 import { rankEventsForStudent } from '../utils/recommendations';
 
@@ -82,7 +85,9 @@ export const DashboardPage: React.FC = () => {
           <div>
             <p className="text-xs font-semibold text-[#2563EB]">
               {currentUser?.department || 'Engineering Campus'} <span aria-hidden="true">·</span>{' '}
-              Semester {currentUser?.semester ?? 1}
+              {isOrganizer
+                ? getOrganizerTypeLabel(currentUser?.organizerType)
+                : `Semester ${currentUser?.semester ?? 1}`}
             </p>
             <h1 className="mt-1 font-display text-2xl font-bold text-[#172554]">
               Welcome back, {currentUser?.fullName?.split(' ')[0] || 'Student'}
@@ -125,15 +130,59 @@ export const DashboardPage: React.FC = () => {
               Post Travel Plan
             </Link>
             {isOrganizer && (
-              <Link
-                to="/organizer/events/new"
-                className="inline-flex items-center gap-2 rounded-lg bg-[#172554] px-3.5 py-2 text-xs font-semibold text-white hover:bg-blue-950 whitespace-nowrap"
-              >
-                <CalendarPlus className="h-3.5 w-3.5" />
-                Create Event
-              </Link>
+              <>
+                <Link
+                  to="/organizer"
+                  className="inline-flex items-center gap-2 rounded-lg border border-[#172554]/20 bg-slate-50 px-3.5 py-2 text-xs font-semibold text-[#172554] hover:bg-slate-100 whitespace-nowrap"
+                >
+                  <ShieldCheck className="h-3.5 w-3.5" />
+                  Organizer Dashboard
+                </Link>
+                <Link
+                  to="/organizer/events/new"
+                  className="inline-flex items-center gap-2 rounded-lg bg-[#172554] px-3.5 py-2 text-xs font-semibold text-white hover:bg-blue-950 whitespace-nowrap"
+                >
+                  <CalendarPlus className="h-3.5 w-3.5" />
+                  Create Event
+                </Link>
+              </>
             )}
           </div>
+        </div>
+
+        <div className="mt-5 flex flex-wrap items-center gap-x-5 gap-y-2 border-t border-slate-100 pt-4 text-xs font-medium text-[#64748B]">
+          <Link to="/notices" className="inline-flex items-center gap-1.5 hover:text-[#2563EB]">
+            <Megaphone className="h-3.5 w-3.5 text-[#2563EB]" />
+            Notice Board ({notices.length})
+          </Link>
+          <Link to="/lost-found" className="inline-flex items-center gap-1.5 hover:text-[#2563EB]">
+            <PackageSearch className="h-3.5 w-3.5 text-[#2563EB]" />
+            Lost &amp; Found ({activeLostFound.length})
+          </Link>
+          <Link to="/marketplace" className="inline-flex items-center gap-1.5 hover:text-[#2563EB]">
+            <ShoppingBag className="h-3.5 w-3.5 text-[#2563EB]" />
+            Marketplace ({recentMarketplace.length})
+          </Link>
+          <Link to="/travel" className="inline-flex items-center gap-1.5 hover:text-[#2563EB]">
+            <Car className="h-3.5 w-3.5 text-[#2563EB]" />
+            Travel Buddy ({openTrips.length})
+          </Link>
+          <Link to="/profile" className="inline-flex items-center gap-1.5 hover:text-[#2563EB]">
+            <UserCircle className="h-3.5 w-3.5 text-[#2563EB]" />
+            {isOrganizer ? 'Organizer Profile' : 'Student Profile'}
+          </Link>
+          <Link to="/onboarding" className="inline-flex items-center gap-1.5 hover:text-[#2563EB]">
+            <Sparkles className="h-3.5 w-3.5 text-[#06B6D4]" />
+            Update Onboarding
+          </Link>
+          <Link to="/notifications" className="inline-flex items-center gap-1.5 hover:text-[#2563EB]">
+            <Bell className="h-3.5 w-3.5 text-[#2563EB]" />
+            Notifications ({unreadNotifications.length})
+          </Link>
+          <Link to="/settings" className="inline-flex items-center gap-1.5 hover:text-[#2563EB]">
+            <Settings className="h-3.5 w-3.5 text-[#2563EB]" />
+            Settings
+          </Link>
         </div>
       </section>
 
@@ -348,15 +397,6 @@ export const DashboardPage: React.FC = () => {
                 </p>
               </Link>
             ))}
-          </div>
-          <div className="mt-3 border-t border-slate-100 pt-3">
-            <Link
-              to="/community"
-              className="inline-flex items-center gap-1.5 text-xs font-medium text-[#172554] hover:text-[#2563EB]"
-            >
-              <Users className="h-3.5 w-3.5" />
-              Discover peers & hackathon teammates
-            </Link>
           </div>
         </div>
       </section>

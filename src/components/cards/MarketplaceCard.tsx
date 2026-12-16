@@ -75,7 +75,11 @@ export const MarketplaceCard: React.FC<MarketplaceCardProps> = ({ listing, onSel
 
         <div className="mt-auto flex items-center justify-between gap-3 border-t border-slate-100 pt-3.5 mt-4 text-xs text-[#64748B]">
           <span className="truncate">
-            {listing.sellerName} <span aria-hidden="true">·</span> {formatDateShort(listing.createdAt)}
+            {listing.sellerName} <span aria-hidden="true">·</span> {formatDateShort(listing.createdAt)}{' '}
+            <span aria-hidden="true">·</span>{' '}
+            <span className={listing.isDemo ? 'text-amber-700' : 'text-[#16A34A]'}>
+              {listing.isDemo ? 'Sample Listing' : 'User Listing'}
+            </span>
           </span>
           {onSelect ? (
             <button

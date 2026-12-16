@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { Link } from 'react-router-dom';
-import { Bookmark, CalendarDays, MapPin, Sparkles, Users } from 'lucide-react';
+import { Bookmark, CalendarDays, MapPin, ShieldCheck, Sparkles, Users } from 'lucide-react';
+import { getOrganizerTypeLabel } from '../../constants/campus';
 import { CampusEvent, EventRecommendation } from '../../types/campus';
 import { formatDateTime, isDeadlinePassed } from '../../utils/recommendations';
 
@@ -21,6 +22,7 @@ export const EventCard: React.FC<EventCardProps> = ({
 }) => {
   const { event, isRecommended, summaryReason } = recommendation;
   const [imgError, setImgError] = useState(false);
+  const [avatarError, setAvatarError] = useState(false);
   const closed = isDeadlinePassed(event.registrationDeadline) || event.status !== 'published';
 
   return (
@@ -116,6 +118,31 @@ export const EventCard: React.FC<EventCardProps> = ({
                 <span className="text-amber-700">Sample Event</span>
               </>
             )}
+          </div>
+          <div className="flex items-center gap-2 pt-1">
+            {event.organizerAvatarUrl && !avatarError ? (
+              <img
+                src={event.organizerAvatarUrl}
+                alt={event.organizerName}
+                referrerPolicy="no-referrer"
+                onError={() => setAvatarError(true)}
+                className="h-5 w-5 shrink-0 rounded-md border border-slate-200 object-cover"
+              />
+            ) : (
+              <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-md bg-[#172554] text-[9px] font-bold text-white">
+                {(event.organizerName || 'R')
+                  .split(' ')
+                  .map((w) => w[0])
+                  .slice(0, 2)
+                  .join('')
+                  .toUpperCase()}
+              </span>
+            )}
+            <span className="truncate font-medium text-[#0F172A]">{event.organizerName}</span>
+            <ShieldCheck
+              className="h-3.5 w-3.5 shrink-0 text-[#2563EB]"
+              aria-label={getOrganizerTypeLabel(event.organizerType)}
+            />
           </div>
         </div>
 

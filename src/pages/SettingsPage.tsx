@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { CheckCircle2, Database, RefreshCw, ShieldAlert } from 'lucide-react';
 import { ConfirmDialog } from '../components/ui/StateViews';
+import { getOrganizerTypeLabel, inferIdentityFromRajagiriEmail } from '../constants/campus';
 import { useApp } from '../context/AppContext';
 
 export const SettingsPage: React.FC = () => {
@@ -65,7 +66,7 @@ export const SettingsPage: React.FC = () => {
               <code className="font-mono">SUPABASE_PUBLISHABLE_KEY</code>, and optionally{' '}
               <code className="font-mono">SUPABASE_SECRET_KEY</code> (server-side only) in AI
               Studio Secrets, and run{' '}
-              <code className="font-mono">supabase/migrations/001_campus_connect_schema.sql</code>{' '}
+              <code className="font-mono">supabase/campus_connect_complete_migration.sql</code>{' '}
               in your Supabase SQL Editor.
             </p>
           </div>
@@ -109,10 +110,13 @@ export const SettingsPage: React.FC = () => {
           <div>
             <p className="text-xs text-[#64748B]">Role & Access Level</p>
             <p className="font-semibold text-[#0F172A] capitalize">
-              {currentUser?.role} {isOrganizer ? '(Approved Organizer)' : '(Standard Student)'}
+              {isOrganizer
+                ? getOrganizerTypeLabel(currentUser?.organizerType)
+                : inferIdentityFromRajagiriEmail(currentUser?.email ?? '', currentUser?.fullName)
+                    .classificationLabel}
             </p>
             <p className="text-xs text-[#64748B]">
-              Organizer accounts require administrator approval.
+              Automatically identified from your Rajagiri email ID ({currentUser?.role}).
             </p>
           </div>
         </div>
@@ -122,7 +126,7 @@ export const SettingsPage: React.FC = () => {
             to="/profile"
             className="rounded-lg border border-slate-200 px-4 py-2 text-xs font-semibold text-[#172554] hover:bg-slate-50"
           >
-            Edit Student Profile
+            {isOrganizer ? 'Edit Organizer Profile' : 'Edit Student Profile'}
           </Link>
           <Link
             to="/onboarding"

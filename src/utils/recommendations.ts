@@ -1,3 +1,8 @@
+import {
+  ALL_CAMPUS_DEPARTMENT,
+  EVEN_SEMESTERS,
+  normalizeDepartmentName,
+} from '../constants/campus';
 import { CampusEvent, EventRecommendation, LostFoundReport, Profile } from '../types/campus';
 
 /**
@@ -16,6 +21,14 @@ export function getSafeExternalUrl(raw?: string | null): string | null {
   } catch {
     return null;
   }
+}
+
+export function normalizeExternalUrlInput(raw?: string | null): string | null {
+  if (!raw) return null;
+  const trimmed = raw.trim();
+  if (!trimmed) return null;
+  const candidate = /^[a-z][a-z0-9+.-]*:/i.test(trimmed) ? trimmed : `https://${trimmed}`;
+  return getSafeExternalUrl(candidate);
 }
 
 export function formatDateShort(iso: string): string {
@@ -87,36 +100,34 @@ export function calculateEventRecommendation(
     reasons.push(`Aligns with your interest in ${matchedInterests[0]}`);
   }
 
-  const departmentOpen =
-    event.targetDepartments.length === 0 ||
-    event.targetDepartments.includes('All Departments') ||
-    event.targetDepartments.includes(profile.department);
+  const normalizedUserDept = normalizeDepartmentName(profile.department);
+  const normalizedTargetDepts = event.targetDepartments.map((d) => normalizeDepartmentName(d));
 
-  if (
-    profile.department &&
-    event.targetDepartments.includes(profile.department)
-  ) {
+  const departmentOpen =
+    normalizedTargetDepts.length === 0 ||
+    normalizedTargetDepts.includes('All Departments') ||
+    normalizedTargetDepts.includes(ALL_CAMPUS_DEPARTMENT) ||
+    (normalizedUserDept && normalizedTargetDepts.includes(normalizedUserDept));
+
+  if (normalizedUserDept && normalizedTargetDepts.includes(normalizedUserDept)) {
     score += 25;
-    reasons.push(`Open for ${profile.department}`);
+    reasons.push(`Open for ${normalizedUserDept}`);
   } else if (departmentOpen) {
     score += 5;
   } else {
     score -= 20;
   }
 
+  const evenTargets = event.targetSemesters.filter((s) => EVEN_SEMESTERS.includes(s));
+  const allowedSemesters = evenTargets.length > 0 ? evenTargets : EVEN_SEMESTERS;
   const semesterEligible =
-    event.targetSemesters.length === 0 ||
-    event.targetSemesters.includes(profile.semester);
+    profile.role !== 'student' || allowedSemesters.includes(profile.semester);
 
-  if (
-    profile.semester &&
-    event.targetSemesters.length > 0 &&
-    event.targetSemesters.includes(profile.semester)
-  ) {
+  if (profile.role === 'student' && semesterEligible) {
     score += 20;
-    reasons.push(`Eligible for Semester ${profile.semester}`);
-  } else if (!semesterEligible) {
-    score -= 15;
+    reasons.push(`Eligible for S${profile.semester}`);
+  } else if (profile.role === 'student' && !semesterEligible) {
+    score -= 25;
   }
 
   // Slight priority for upcoming events with open registration
@@ -127,11 +138,11 @@ export function calculateEventRecommendation(
     score += 5;
   }
 
-  const isRecommended = score >= 35 && matchedDomains.length > 0;
+  const isRecommended = semesterEligible && score >= 35 && matchedDomains.length > 0;
   const summaryReason =
     reasons.length > 0
       ? reasons.slice(0, 2).join(' · ')
-      : 'Open to all engineering students';
+      : `Open to even-semester students (${allowedSemesters.map((s) => `S${s}`).join(', ')})`;
 
   return {
     event,

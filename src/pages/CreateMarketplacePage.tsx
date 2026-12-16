@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { ArrowLeft, Upload } from 'lucide-react';
+import { ArrowLeft, Upload, X } from 'lucide-react';
 import { ErrorBanner } from '../components/ui/StateViews';
 import { MARKETPLACE_CATEGORIES, MARKETPLACE_CONDITIONS } from '../constants/campus';
 import { useApp } from '../context/AppContext';
@@ -26,7 +26,12 @@ export const CreateMarketplacePage: React.FC = () => {
 
   const handleImages = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const files = Array.from(e.target.files ?? []).slice(0, 4);
-    if (files.length === 0 || !currentUser) return;
+    e.target.value = '';
+    if (files.length === 0) return;
+    if (!currentUser) {
+      setError('Please sign in before uploading product images.');
+      return;
+    }
     setUploading(true);
     setError(null);
     const uploaded: string[] = [];
@@ -235,16 +240,43 @@ export const CreateMarketplacePage: React.FC = () => {
             <label className="mt-1.5 flex cursor-pointer items-center justify-center gap-2 rounded-lg border border-dashed border-slate-300 bg-[#F8FAFC] px-4 py-3 text-xs font-medium text-[#172554] hover:border-[#2563EB]">
               <Upload className="h-4 w-4 text-[#2563EB]" />
               {uploading
-                ? 'Uploading...'
-                : `${imageUrls.length} image(s) attached — Click to add`}
+                ? 'Optimizing & uploading...'
+                : `${imageUrls.length} / 4 image(s) attached — Click to add`}
               <input
                 type="file"
-                accept="image/*"
+                accept="image/jpeg,image/png,image/webp,image/gif"
                 multiple
+                disabled={uploading || imageUrls.length >= 4}
                 onChange={handleImages}
                 className="hidden"
               />
             </label>
+            {imageUrls.length > 0 && (
+              <div className="mt-2.5 grid grid-cols-2 gap-2.5 sm:grid-cols-4">
+                {imageUrls.map((url, idx) => (
+                  <div
+                    key={`${url.slice(0, 24)}-${idx}`}
+                    className="relative overflow-hidden rounded-lg border border-slate-200 bg-slate-50"
+                  >
+                    <img
+                      src={url}
+                      alt={`Listing upload ${idx + 1}`}
+                      className="h-24 w-full object-cover"
+                    />
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setImageUrls((prev) => prev.filter((_, itemIdx) => itemIdx !== idx))
+                      }
+                      aria-label={`Remove image ${idx + 1}`}
+                      className="absolute right-1 top-1 rounded-full bg-slate-900/75 p-1 text-white hover:bg-red-600"
+                    >
+                      <X className="h-3 w-3" />
+                    </button>
+                  </div>
+                ))}
+              </div>
+            )}
           </div>
 
           <div className="flex justify-end gap-3 border-t border-slate-100 pt-4">
@@ -257,10 +289,10 @@ export const CreateMarketplacePage: React.FC = () => {
             </button>
             <button
               type="submit"
-              disabled={saving}
+              disabled={saving || uploading}
               className="rounded-lg bg-[#2563EB] px-5 py-2 text-sm font-semibold text-white hover:bg-blue-700 disabled:opacity-60"
             >
-              {saving ? 'Publishing...' : 'Publish Listing'}
+              {uploading ? 'Uploading Photos...' : saving ? 'Publishing...' : 'Publish Listing'}
             </button>
           </div>
         </form>

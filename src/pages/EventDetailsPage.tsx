@@ -7,11 +7,15 @@ import {
   CheckCircle2,
   Edit3,
   ExternalLink,
+  Globe,
+  Mail,
   MapPin,
+  ShieldCheck,
   Sparkles,
   Users,
 } from 'lucide-react';
 import { ConfirmDialog, EmptyState } from '../components/ui/StateViews';
+import { EVEN_SEMESTERS, getOrganizerTypeLabel } from '../constants/campus';
 import { useApp } from '../context/AppContext';
 import {
   calculateEventRecommendation,
@@ -37,6 +41,7 @@ export const EventDetailsPage: React.FC = () => {
   const [notes, setNotes] = useState('');
   const [confirmCancelOpen, setConfirmCancelOpen] = useState(false);
   const [imgError, setImgError] = useState(false);
+  const [avatarError, setAvatarError] = useState(false);
 
   const event = events.find((e) => e.id === eventId);
   if (!event) {
@@ -65,7 +70,12 @@ export const EventDetailsPage: React.FC = () => {
     (r) => r.eventId === event.id && r.studentId === currentUser?.id && r.status !== 'cancelled'
   );
   const closed = isDeadlinePassed(event.registrationDeadline) || event.status !== 'published';
+  const evenTargets = event.targetSemesters.filter((s) => EVEN_SEMESTERS.includes(s));
+  const allowedSemesters = evenTargets.length > 0 ? evenTargets : EVEN_SEMESTERS;
+  const isIneligibleSemester =
+    currentUser?.role === 'student' && !allowedSemesters.includes(currentUser.semester);
   const safeExternalUrl = getSafeExternalUrl(event.externalRegistrationUrl);
+  const safeOrganizerWebsiteUrl = getSafeExternalUrl(event.organizerWebsiteUrl);
 
   return (
     <div className="space-y-6">
@@ -79,15 +89,17 @@ export const EventDetailsPage: React.FC = () => {
           Back
         </button>
 
-        {isOrganizer && (
-          <Link
-            to={`/organizer/events/${event.id}/edit`}
-            className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3.5 py-2 text-xs font-semibold text-[#172554] hover:bg-slate-50"
-          >
-            <Edit3 className="h-3.5 w-3.5" />
-            Edit Event
-          </Link>
-        )}
+        {isOrganizer &&
+          !event.isDemo &&
+          (event.organizerId === currentUser?.id || currentUser?.role === 'admin') && (
+            <Link
+              to={`/organizer/events/${event.id}/edit`}
+              className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3.5 py-2 text-xs font-semibold text-[#172554] hover:bg-slate-50"
+            >
+              <Edit3 className="h-3.5 w-3.5" />
+              Edit Event
+            </Link>
+          )}
       </div>
 
       <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white">
@@ -159,9 +171,69 @@ export const EventDetailsPage: React.FC = () => {
                 <p className="text-xs font-semibold text-[#0F172A]">Eligibility & Semesters</p>
                 <p className="mt-1 text-sm text-[#64748B]">
                   {event.eligibility}
-                  {event.targetSemesters.length > 0 &&
-                    ` · Semesters ${event.targetSemesters.join(', ')}`}
+                  {` · Even Semesters (${allowedSemesters.map((s) => `S${s}`).join(', ')})`}
                 </p>
+              </div>
+            </div>
+
+            <div className="flex flex-wrap items-center justify-between gap-4 rounded-xl border border-slate-200 bg-[#F8FAFC] p-4">
+              <div className="flex items-center gap-3 min-w-0">
+                {event.organizerAvatarUrl && !avatarError ? (
+                  <img
+                    src={event.organizerAvatarUrl}
+                    alt={event.organizerName}
+                    referrerPolicy="no-referrer"
+                    onError={() => setAvatarError(true)}
+                    className="h-11 w-11 shrink-0 rounded-xl border border-slate-200 bg-white object-cover"
+                  />
+                ) : (
+                  <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-[#172554] font-display text-sm font-bold text-white">
+                    {(event.organizerName || 'CC')
+                      .split(' ')
+                      .map((w) => w[0])
+                      .slice(0, 2)
+                      .join('')
+                      .toUpperCase()}
+                  </div>
+                )}
+                <div className="min-w-0">
+                  <p className="flex items-center gap-1.5 text-xs font-semibold text-[#2563EB]">
+                    <ShieldCheck className="h-3.5 w-3.5 shrink-0" />
+                    {getOrganizerTypeLabel(event.organizerType)}
+                  </p>
+                  <p className="truncate text-sm font-semibold text-[#0F172A]">
+                    {event.organizerName}
+                  </p>
+                  {event.organizerOfficeLocation && (
+                    <p className="mt-0.5 flex items-center gap-1 text-xs text-[#64748B]">
+                      <MapPin className="h-3 w-3 shrink-0" />
+                      {event.organizerOfficeLocation}
+                    </p>
+                  )}
+                </div>
+              </div>
+
+              <div className="flex flex-wrap items-center gap-3 text-xs">
+                {event.organizerOfficialEmail && (
+                  <a
+                    href={`mailto:${event.organizerOfficialEmail}`}
+                    className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-1.5 font-medium text-[#172554] hover:border-[#2563EB]"
+                  >
+                    <Mail className="h-3.5 w-3.5 text-[#2563EB]" />
+                    {event.organizerOfficialEmail}
+                  </a>
+                )}
+                {safeOrganizerWebsiteUrl && (
+                  <a
+                    href={safeOrganizerWebsiteUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-1.5 font-medium text-[#172554] hover:border-[#2563EB]"
+                  >
+                    <Globe className="h-3.5 w-3.5 text-[#2563EB]" />
+                    Organizer Website
+                  </a>
+                )}
               </div>
             </div>
           </div>
@@ -222,6 +294,13 @@ export const EventDetailsPage: React.FC = () => {
                 </div>
               ) : (
                 <div className="space-y-3">
+                  {isIneligibleSemester && (
+                    <div className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-800">
+                      This event calls even-semester students only (
+                      {allowedSemesters.map((s) => `S${s}`).join(', ')}). Your profile is set to S
+                      {currentUser?.semester}.
+                    </div>
+                  )}
                   <input
                     type="text"
                     value={notes}
@@ -231,11 +310,15 @@ export const EventDetailsPage: React.FC = () => {
                   />
                   <button
                     type="button"
-                    disabled={closed}
+                    disabled={closed || isIneligibleSemester}
                     onClick={() => void registerForEvent(event.id, notes)}
                     className="w-full rounded-lg bg-[#2563EB] px-4 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-blue-700 disabled:cursor-not-allowed disabled:bg-slate-200 disabled:text-slate-500"
                   >
-                    {closed ? 'Registration Closed' : 'Register for Event'}
+                    {closed
+                      ? 'Registration Closed'
+                      : isIneligibleSemester
+                        ? 'Even Semesters Only'
+                        : 'Register for Event'}
                   </button>
                 </div>
               )}

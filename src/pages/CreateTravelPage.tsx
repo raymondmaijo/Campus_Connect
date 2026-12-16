@@ -17,7 +17,7 @@ export const CreateTravelPage: React.FC = () => {
   const navigate = useNavigate();
   const { createTravelRequest } = useApp();
 
-  const [startingLocation, setStartingLocation] = useState('MEC Main Gate, Thrikkakara');
+  const [startingLocation, setStartingLocation] = useState('Rajagiri Main Gate, Kakkanad');
   const [destination, setDestination] = useState('Aluva Railway Station');
   const [travelDate, setTravelDate] = useState(() => {
     const d = new Date(Date.now() + 24 * 60 * 60 * 1000);

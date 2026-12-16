@@ -3,11 +3,13 @@ import { Link, NavLink, Outlet, useNavigate } from 'react-router-dom';
 import {
   Bell,
   CalendarDays,
+  CalendarPlus,
   Car,
   ChevronDown,
   Compass,
   LayoutDashboard,
   LogOut,
+  Megaphone,
   Menu,
   PackageSearch,
   Settings,
@@ -15,9 +17,9 @@ import {
   ShoppingBag,
   Search,
   UserCircle,
-  Users,
   X,
 } from 'lucide-react';
+import { getOrganizerTypeLabel, inferIdentityFromRajagiriEmail } from '../../constants/campus';
 import { useApp } from '../../context/AppContext';
 import { DemoModeBanner } from '../ui/StateViews';
 
@@ -43,15 +45,16 @@ export const AppShell: React.FC = () => {
   const [profileMenuOpen, setProfileMenuOpen] = useState(false);
 
   const unreadCount = notifications.filter((n) => !n.isRead).length;
+  const identity = inferIdentityFromRajagiriEmail(currentUser?.email ?? '', currentUser?.fullName);
 
   const navItems: NavItem[] = [
-    { to: '/dashboard', label: 'Dashboard', icon: LayoutDashboard },
-    { to: '/events', label: 'Events & Notices', icon: CalendarDays },
-    { to: '/community', label: 'Community', icon: Users },
+    { to: '/dashboard', label: 'Student Dashboard', icon: LayoutDashboard },
+    { to: '/events', label: 'Events Discovery', icon: CalendarDays },
+    { to: '/notices', label: 'Notice Board', icon: Megaphone },
     { to: '/lost-found', label: 'Lost & Found', icon: PackageSearch },
     { to: '/marketplace', label: 'Marketplace', icon: ShoppingBag },
     { to: '/travel', label: 'Travel Buddy', icon: Car },
-    { to: '/profile', label: 'My Profile', icon: UserCircle },
+    { to: '/profile', label: isOrganizer ? 'Organizer Profile' : 'Student Profile', icon: UserCircle },
     { to: '/notifications', label: 'Notifications', icon: Bell, badge: unreadCount },
     { to: '/settings', label: 'Settings', icon: Settings },
   ];
@@ -100,10 +103,11 @@ export const AppShell: React.FC = () => {
       })}
 
       {isOrganizer && (
-        <div className="mt-4 border-t border-slate-200 pt-4">
+        <div className="mt-4 border-t border-slate-200 pt-4 space-y-1">
           <p className="px-3 pb-1.5 text-xs font-medium text-[#64748B]">Organizer Console</p>
           <NavLink
             to="/organizer"
+            end
             onClick={onSelect}
             className={({ isActive }) =>
               `flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium transition-colors ${
@@ -115,6 +119,20 @@ export const AppShell: React.FC = () => {
           >
             <ShieldCheck className="h-4 w-4 shrink-0" />
             <span className="truncate">Organizer Dashboard</span>
+          </NavLink>
+          <NavLink
+            to="/organizer/events/new"
+            onClick={onSelect}
+            className={({ isActive }) =>
+              `flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium transition-colors ${
+                isActive
+                  ? 'bg-[#2563EB] text-white'
+                  : 'text-[#172554] hover:bg-slate-100'
+              }`
+            }
+          >
+            <CalendarPlus className="h-4 w-4 shrink-0" />
+            <span className="truncate">Create Event</span>
           </NavLink>
         </div>
       )}
@@ -206,7 +224,7 @@ export const AppShell: React.FC = () => {
                   type="search"
                   value={globalSearch}
                   onChange={(e) => setGlobalSearch(e.target.value)}
-                  placeholder="Search events, notices, items, students..."
+                  placeholder="Search events, notices, items..."
                   aria-label="Search campus"
                   className="w-full rounded-lg border border-slate-200 bg-[#F8FAFC] py-2 pl-9 pr-3 text-sm text-[#0F172A] placeholder:text-[#64748B] focus:border-[#2563EB] focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#2563EB]/20"
                 />
@@ -250,7 +268,13 @@ export const AppShell: React.FC = () => {
                       {currentUser?.fullName || 'Student'}
                     </p>
                     <p className="truncate text-[11px] text-[#64748B]">
-                      {isOrganizer ? 'Organizer' : `Sem ${currentUser?.semester ?? 1}`}
+                      {isOrganizer
+                        ? getOrganizerTypeLabel(currentUser?.organizerType)
+                        : identity.classification === 'club'
+                        ? 'Student Club'
+                        : identity.classification === 'faculty'
+                        ? 'Faculty'
+                        : `Sem ${currentUser?.semester ?? 1}`}
                     </p>
                   </div>
                   <ChevronDown className="h-4 w-4 text-slate-400" />

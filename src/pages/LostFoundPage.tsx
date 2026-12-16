@@ -1,8 +1,8 @@
 import React, { useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { CheckCircle2, MessageSquare, PackageSearch, Plus, Search, SearchCheck, X } from 'lucide-react';
+import { CheckCircle2, MessageSquare, PackageSearch, Plus, Search, SearchCheck, Trash2, X } from 'lucide-react';
 import { LostFoundCard } from '../components/cards/LostFoundCard';
-import { EmptyState } from '../components/ui/StateViews';
+import { ConfirmDialog, EmptyState } from '../components/ui/StateViews';
 import { LOST_FOUND_CATEGORIES } from '../constants/campus';
 import { useApp } from '../context/AppContext';
 import { LostFoundReport } from '../types/campus';
@@ -14,14 +14,17 @@ export const LostFoundPage: React.FC = () => {
     lostFoundReports,
     lostFoundMessages,
     markLostFoundRecovered,
+    deleteLostFoundReport,
     sendLostFoundMessage,
   } = useApp();
 
   const [typeFilter, setTypeFilter] = useState<'all' | 'lost' | 'found'>('all');
   const [categoryFilter, setCategoryFilter] = useState<string>('all');
   const [statusFilter, setStatusFilter] = useState<'active' | 'recovered' | 'all'>('active');
+  const [sortBy, setSortBy] = useState<'newest' | 'oldest' | 'matches'>('newest');
   const [search, setSearch] = useState('');
   const [selectedReport, setSelectedReport] = useState<LostFoundReport | null>(null);
+  const [deleteTargetId, setDeleteTargetId] = useState<string | null>(null);
   const [messageText, setMessageText] = useState('');
 
   // Auto-hide expired items from active view
@@ -36,7 +39,7 @@ export const LostFoundPage: React.FC = () => {
 
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase();
-    return normalizedReports.filter((r) => {
+    const list = normalizedReports.filter((r) => {
       if (typeFilter !== 'all' && r.reportType !== typeFilter) return false;
       if (categoryFilter !== 'all' && r.category !== categoryFilter) return false;
       if (statusFilter !== 'all' && r.status !== statusFilter) return false;
@@ -46,7 +49,19 @@ export const LostFoundPage: React.FC = () => {
       }
       return true;
     });
-  }, [normalizedReports, typeFilter, categoryFilter, statusFilter, search]);
+
+    return [...list].sort((a, b) => {
+      if (sortBy === 'oldest') {
+        return new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime();
+      }
+      if (sortBy === 'matches') {
+        const ma = findPotentialLostFoundMatches(a, normalizedReports).length;
+        const mb = findPotentialLostFoundMatches(b, normalizedReports).length;
+        if (mb !== ma) return mb - ma;
+      }
+      return new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime();
+    });
+  }, [normalizedReports, typeFilter, categoryFilter, statusFilter, sortBy, search]);
 
   const selectedMatches = useMemo(() => {
     if (!selectedReport) return [];
@@ -125,6 +140,17 @@ export const LostFoundPage: React.FC = () => {
             <option value="active">Active Reports</option>
             <option value="recovered">Recovered / Returned</option>
             <option value="all">All Statuses</option>
+          </select>
+
+          <select
+            aria-label="Sort lost and found reports"
+            value={sortBy}
+            onChange={(e) => setSortBy(e.target.value as 'newest' | 'oldest' | 'matches')}
+            className="rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs font-medium text-[#0F172A]"
+          >
+            <option value="newest">Newest First</option>
+            <option value="oldest">Oldest First</option>
+            <option value="matches">Most Matches</option>
           </select>
 
           <div className="relative">
@@ -229,18 +255,28 @@ export const LostFoundPage: React.FC = () => {
               </div>
             )}
 
-            {selectedReport.reporterId === currentUser?.id && selectedReport.status === 'active' && (
-              <div className="mt-4">
+            {selectedReport.reporterId === currentUser?.id && (
+              <div className="mt-4 flex flex-wrap items-center gap-2.5">
+                {selectedReport.status === 'active' && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      void markLostFoundRecovered(selectedReport.id);
+                      setSelectedReport({ ...selectedReport, status: 'recovered' });
+                    }}
+                    className="inline-flex items-center gap-1.5 rounded-lg bg-[#16A34A] px-4 py-2 text-xs font-semibold text-white hover:bg-green-700"
+                  >
+                    <CheckCircle2 className="h-4 w-4" />
+                    Mark as Recovered / Returned
+                  </button>
+                )}
                 <button
                   type="button"
-                  onClick={() => {
-                    void markLostFoundRecovered(selectedReport.id);
-                    setSelectedReport({ ...selectedReport, status: 'recovered' });
-                  }}
-                  className="inline-flex items-center gap-1.5 rounded-lg bg-[#16A34A] px-4 py-2 text-xs font-semibold text-white hover:bg-green-700"
+                  onClick={() => setDeleteTargetId(selectedReport.id)}
+                  className="inline-flex items-center gap-1.5 rounded-lg border border-red-200 px-3.5 py-2 text-xs font-semibold text-[#DC2626] hover:bg-red-50"
                 >
-                  <CheckCircle2 className="h-4 w-4" />
-                  Mark as Recovered / Returned
+                  <Trash2 className="h-3.5 w-3.5" />
+                  Delete Report
                 </button>
               </div>
             )}
@@ -292,6 +328,22 @@ export const LostFoundPage: React.FC = () => {
           </div>
         </div>
       )}
+
+      <ConfirmDialog
+        open={Boolean(deleteTargetId)}
+        title="Delete this Lost & Found report?"
+        description="This permanently removes your report and its handover message thread."
+        confirmLabel="Delete Report"
+        danger
+        onCancel={() => setDeleteTargetId(null)}
+        onConfirm={() => {
+          if (deleteTargetId) {
+            void deleteLostFoundReport(deleteTargetId);
+            setSelectedReport(null);
+          }
+          setDeleteTargetId(null);
+        }}
+      />
     </div>
   );
 };

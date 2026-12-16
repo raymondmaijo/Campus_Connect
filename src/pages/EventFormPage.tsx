@@ -1,12 +1,13 @@
 import React, { useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
-import { ArrowLeft, Check, Upload } from 'lucide-react';
+import { ArrowLeft, Check, Trash2, Upload } from 'lucide-react';
 import { ErrorBanner } from '../components/ui/StateViews';
 import {
   ENGINEERING_DEPARTMENTS,
+  EVEN_SEMESTERS,
   EVENT_CATEGORIES,
-  SEMESTERS,
-  TECHNICAL_DOMAINS,
+  ORGANIZER_FOCUS_DOMAINS,
+  formatDepartmentWithCode,
 } from '../constants/campus';
 import { useApp } from '../context/AppContext';
 import { uploadCampusImage } from '../lib/supabase';
@@ -48,10 +49,12 @@ export const EventFormPage: React.FC = () => {
     existing?.targetDepartments ?? []
   );
   const [targetSemesters, setTargetSemesters] = useState<number[]>(
-    existing?.targetSemesters ?? []
+    existing
+      ? existing.targetSemesters.filter((s) => EVEN_SEMESTERS.includes(s))
+      : EVEN_SEMESTERS
   );
   const [eligibility, setEligibility] = useState(
-    existing?.eligibility ?? 'Open to all engineering students'
+    existing?.eligibility ?? 'Open to even-semester engineering students (S2, S4, S6, S8)'
   );
   const [externalRegistrationUrl, setExternalRegistrationUrl] = useState(
     existing?.externalRegistrationUrl ?? ''
@@ -60,10 +63,12 @@ export const EventFormPage: React.FC = () => {
     existing?.maxCapacity ? String(existing.maxCapacity) : ''
   );
   const [bannerUrl, setBannerUrl] = useState(existing?.bannerUrl ?? '');
+  const [bannerPreviewError, setBannerPreviewError] = useState(false);
   const [status, setStatus] = useState<'published' | 'draft'>(
     existing?.status === 'draft' ? 'draft' : 'published'
   );
   const [uploading, setUploading] = useState(false);
+  const [uploadSuccessMsg, setUploadSuccessMsg] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -85,16 +90,28 @@ export const EventFormPage: React.FC = () => {
 
   const handleBannerUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
-    if (!file || !currentUser) return;
+    e.target.value = '';
+    if (!file) return;
+    if (!currentUser) {
+      setError('Please sign in before uploading an event banner image.');
+      return;
+    }
     setUploading(true);
     setError(null);
+    setUploadSuccessMsg(null);
     const res = await uploadCampusImage(file, 'event-banners', currentUser.id);
     setUploading(false);
     if (res.error) {
       setError(res.error);
       return;
     }
+    setBannerPreviewError(false);
     setBannerUrl(res.url);
+    setUploadSuccessMsg(
+      res.storageMode === 'supabase'
+        ? 'Banner uploaded to Supabase Storage.'
+        : 'Banner image attached (Demo Mode).'
+    );
   };
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -133,8 +150,12 @@ export const EventFormPage: React.FC = () => {
       registrationDeadline: new Date(registrationDeadline).toISOString(),
       bannerUrl: bannerUrl || undefined,
       targetDepartments,
-      targetSemesters,
-      eligibility: eligibility.trim() || 'Open to all engineering students',
+      targetSemesters:
+        targetSemesters.filter((s) => EVEN_SEMESTERS.includes(s)).length > 0
+          ? targetSemesters.filter((s) => EVEN_SEMESTERS.includes(s))
+          : EVEN_SEMESTERS,
+      eligibility:
+        eligibility.trim() || 'Open to even-semester engineering students (S2, S4, S6, S8)',
       externalRegistrationUrl: externalRegistrationUrl.trim() || undefined,
       maxCapacity: maxCapacity ? Math.max(1, Number(maxCapacity)) : undefined,
       status,
@@ -266,10 +287,10 @@ export const EventFormPage: React.FC = () => {
           {/* Domains */}
           <div>
             <span className="block text-sm font-medium text-[#0F172A]">
-              Technical Domains ({domains.length} selected)
+              Event Focus Domains ({domains.length} selected)
             </span>
             <div className="mt-2 grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
-              {TECHNICAL_DOMAINS.map((dom) => {
+              {ORGANIZER_FOCUS_DOMAINS.map((dom) => {
                 const active = domains.includes(dom);
                 return (
                   <button
@@ -305,7 +326,7 @@ export const EventFormPage: React.FC = () => {
                       onChange={() => toggleDept(dept)}
                       className="h-4 w-4 rounded border-slate-300 text-[#2563EB]"
                     />
-                    {dept}
+                    {formatDepartmentWithCode(dept)}
                   </label>
                 ))}
               </div>
@@ -314,10 +335,10 @@ export const EventFormPage: React.FC = () => {
             <div className="space-y-4">
               <div>
                 <span className="block text-sm font-medium text-[#0F172A]">
-                  Target Semesters (leave empty for all)
+                  Target Even Semesters (S2, S4, S6, S8)
                 </span>
                 <div className="mt-2 flex flex-wrap gap-2">
-                  {SEMESTERS.map((sem) => {
+                  {EVEN_SEMESTERS.map((sem) => {
                     const active = targetSemesters.includes(sem);
                     return (
                       <button
@@ -335,6 +356,9 @@ export const EventFormPage: React.FC = () => {
                     );
                   })}
                 </div>
+                <p className="mt-1 text-[11px] text-[#64748B]">
+                  Campus events call even-semester students (S2, S4, S6, S8).
+                </p>
               </div>
 
               <div>
@@ -390,18 +414,58 @@ export const EventFormPage: React.FC = () => {
 
             <div>
               <label className="block text-sm font-medium text-[#0F172A]">
-                Event Banner Upload
+                Event Banner Upload (JPG, PNG, WebP)
               </label>
-              <label className="mt-1.5 flex cursor-pointer items-center justify-center gap-2 rounded-lg border border-dashed border-slate-300 bg-[#F8FAFC] px-4 py-2 text-xs font-medium text-[#172554] hover:border-[#2563EB]">
-                <Upload className="h-4 w-4 text-[#2563EB]" />
-                {uploading ? 'Uploading...' : bannerUrl ? 'Change Banner Image' : 'Upload Banner Image'}
-                <input
-                  type="file"
-                  accept="image/*"
-                  onChange={handleBannerUpload}
-                  className="hidden"
-                />
-              </label>
+              <div className="mt-1.5 flex items-center gap-2">
+                <label className="flex flex-1 cursor-pointer items-center justify-center gap-2 rounded-lg border border-dashed border-slate-300 bg-[#F8FAFC] px-4 py-2 text-xs font-medium text-[#172554] hover:border-[#2563EB]">
+                  <Upload className="h-4 w-4 text-[#2563EB]" />
+                  {uploading
+                    ? 'Optimizing & uploading...'
+                    : bannerUrl
+                    ? 'Change Banner Image'
+                    : 'Upload Banner Image'}
+                  <input
+                    type="file"
+                    accept="image/jpeg,image/png,image/webp,image/gif"
+                    onChange={handleBannerUpload}
+                    disabled={uploading}
+                    className="hidden"
+                  />
+                </label>
+                {bannerUrl && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setBannerUrl('');
+                      setBannerPreviewError(false);
+                      setUploadSuccessMsg(null);
+                    }}
+                    className="inline-flex items-center gap-1 rounded-lg border border-red-200 px-3 py-2 text-xs font-semibold text-[#DC2626] hover:bg-red-50"
+                  >
+                    <Trash2 className="h-3.5 w-3.5" />
+                    Remove
+                  </button>
+                )}
+              </div>
+              {uploadSuccessMsg && (
+                <p className="mt-1.5 text-xs font-medium text-[#16A34A]">{uploadSuccessMsg}</p>
+              )}
+              {bannerUrl && !bannerPreviewError && (
+                <div className="mt-2.5 overflow-hidden rounded-lg border border-slate-200 bg-slate-50">
+                  <img
+                    src={bannerUrl}
+                    alt="Event banner preview"
+                    referrerPolicy="no-referrer"
+                    onError={() => setBannerPreviewError(true)}
+                    className="h-36 w-full object-cover"
+                  />
+                </div>
+              )}
+              {bannerUrl && bannerPreviewError && (
+                <p className="mt-2 text-xs text-amber-700">
+                  Banner attached, but preview could not be rendered in browser. Try uploading a JPG or PNG image.
+                </p>
+              )}
             </div>
           </div>
 
@@ -415,10 +479,16 @@ export const EventFormPage: React.FC = () => {
             </button>
             <button
               type="submit"
-              disabled={saving}
+              disabled={saving || uploading}
               className="rounded-lg bg-[#2563EB] px-6 py-2.5 text-sm font-semibold text-white hover:bg-blue-700 disabled:opacity-60"
             >
-              {saving ? 'Saving...' : existing ? 'Update Event' : 'Publish Event'}
+              {uploading
+                ? 'Uploading Banner...'
+                : saving
+                ? 'Saving...'
+                : existing
+                ? 'Update Event'
+                : 'Publish Event'}
             </button>
           </div>
         </form>

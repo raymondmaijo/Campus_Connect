@@ -65,7 +65,11 @@ export const LostFoundCard: React.FC<LostFoundCardProps> = ({
           </div>
           <p className="tabular-nums">
             Reported {formatDateTime(report.incidentAt)} <span aria-hidden="true">·</span> By{' '}
-            {report.reporterName}
+            {report.reporterName}{' '}
+            <span aria-hidden="true">·</span>{' '}
+            <span className={report.isDemo ? 'text-amber-700' : 'text-[#16A34A]'}>
+              {report.isDemo ? 'Sample Report' : 'User Report'}
+            </span>
           </p>
         </div>
 

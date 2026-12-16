@@ -7,7 +7,6 @@ import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
 import { AppShell } from './components/layout/AppShell';
 import { EmptyState, LoadingSkeleton, ToastContainer } from './components/ui/StateViews';
 import { AppProvider, useApp } from './context/AppContext';
-import { CommunityPage } from './pages/CommunityPage';
 import { CreateLostFoundPage } from './pages/CreateLostFoundPage';
 import { CreateMarketplacePage } from './pages/CreateMarketplacePage';
 import { CreateTravelPage } from './pages/CreateTravelPage';
@@ -131,7 +130,6 @@ export default function App() {
             <Route path="/marketplace/:listingId" element={<MarketplaceDetailsPage />} />
             <Route path="/travel" element={<TravelBuddyPage />} />
             <Route path="/travel/new" element={<CreateTravelPage />} />
-            <Route path="/community" element={<CommunityPage />} />
             <Route path="/profile" element={<ProfilePage />} />
             <Route path="/notifications" element={<NotificationsPage />} />
             <Route path="/settings" element={<SettingsPage />} />

@@ -2,15 +2,12 @@ import React from 'react';
 import { Link } from 'react-router-dom';
 import {
   ArrowRight,
-  CalendarDays,
   Car,
-  CheckCircle2,
   Compass,
   Megaphone,
   PackageSearch,
   ShoppingBag,
   Sparkles,
-  Users,
 } from 'lucide-react';
 import { PublicHeader } from '../components/layout/PublicHeader';
 import { DemoModeBanner, ErrorBanner } from '../components/ui/StateViews';
@@ -42,7 +39,7 @@ export const LandingPage: React.FC = () => {
           <div className="grid items-stretch gap-10 lg:grid-cols-12">
             <div className="flex flex-col justify-center lg:col-span-7">
               <p className="text-sm font-semibold tracking-tight text-[#2563EB]">
-                Engineering Campus Platform <span aria-hidden="true">·</span> One Campus. Everything Connected.
+                Rajagiri Campus Platform <span aria-hidden="true">·</span> One Campus. Everything Connected.
               </p>
               <h1
                 className="mt-3 font-display font-bold tracking-tight text-[#172554]"
@@ -51,9 +48,10 @@ export const LandingPage: React.FC = () => {
                 Every campus workshop, notice, and student resource in one place.
               </h1>
               <p className="mt-5 max-w-2xl text-base leading-relaxed text-[#64748B] sm:text-lg">
-                Replace scattered WhatsApp forwards and notice-board photos. Campus Connect matches
-                engineering students with technical workshops, hackathons, verified official
-                notices, lost item recovery, peer marketplace listings, and safe travel companions.
+                Replace scattered WhatsApp forwards and notice-board photos. Campus Connect brings
+                Rajagiri students (<span className="font-mono text-sm">@rajagiri.edu.in</span>) and
+                faculty &amp; event clubs (<span className="font-mono text-sm">@rajagiritech.edu.in</span>)
+                together for workshops, hackathons, verified notices, lost recovery, and campus rides.
               </p>
 
               <div className="mt-8 flex flex-wrap items-center gap-4">
@@ -61,7 +59,7 @@ export const LandingPage: React.FC = () => {
                   to={currentUser ? '/dashboard' : '/register'}
                   className="inline-flex items-center gap-2 rounded-lg bg-[#2563EB] px-6 py-3 text-sm font-semibold text-white transition-colors hover:bg-blue-700 whitespace-nowrap"
                 >
-                  {currentUser ? 'Go to Student Dashboard' : 'Join with College Email'}
+                  {currentUser ? 'Go to Student Dashboard' : 'Join with Rajagiri Email'}
                   <ArrowRight className="h-4 w-4" />
                 </Link>
                 {!currentUser && (
@@ -69,7 +67,7 @@ export const LandingPage: React.FC = () => {
                     to="/login"
                     className="inline-flex items-center gap-2 rounded-lg border border-slate-300 bg-white px-5 py-3 text-sm font-semibold text-[#172554] transition-colors hover:bg-slate-50 whitespace-nowrap"
                   >
-                    Sign In or Try Demo
+                    Sign In
                   </Link>
                 )}
               </div>
@@ -115,9 +113,9 @@ export const LandingPage: React.FC = () => {
           {/* 4-column Key Platform Strip */}
           <div className="mt-10 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
             <div className="rounded-xl border border-slate-200 bg-white p-5">
-              <p className="font-mono text-2xl font-bold text-[#172554] tabular-nums">12</p>
-              <p className="mt-1 text-sm font-medium text-[#0F172A]">Engineering Domains</p>
-              <p className="mt-0.5 text-xs text-[#64748B]">AI/ML, Robotics, Cybersecurity & more</p>
+              <p className="font-mono text-2xl font-bold text-[#172554] tabular-nums">9</p>
+              <p className="mt-1 text-sm font-medium text-[#0F172A]">B.Tech Engineering Domains</p>
+              <p className="mt-0.5 text-xs text-[#64748B]">AE, AD, CE, CU, CS, EE, EC, IT &amp; ME</p>
             </div>
             <div className="rounded-xl border border-slate-200 bg-white p-5">
               <p className="font-mono text-2xl font-bold text-[#172554] tabular-nums">100%</p>
@@ -245,55 +243,12 @@ export const LandingPage: React.FC = () => {
             </div>
           </div>
         </section>
-
-        {/* Community & Teammate Finder */}
-        <section id="community-module" className="border-t border-slate-200 bg-white py-16">
-          <div className="mx-auto flex max-w-7xl flex-col items-start justify-between gap-8 px-4 sm:px-6 lg:flex-row lg:items-center lg:px-8">
-            <div className="max-w-xl">
-              <p className="text-xs font-semibold text-[#2563EB]">03. Student Networking</p>
-              <h2 className="mt-2 font-display text-2xl font-bold tracking-tight text-[#172554]">
-                Find hackathon teammates across departments.
-              </h2>
-              <p className="mt-3 text-sm leading-relaxed text-[#64748B] sm:text-base">
-                Search peers by technical domain, programming skills, and past projects. Send
-                connection requests and join domain-focused student circles.
-              </p>
-              <ul className="mt-4 space-y-2 text-sm text-[#0F172A]">
-                <li className="flex items-center gap-2">
-                  <CheckCircle2 className="h-4 w-4 text-[#16A34A]" />
-                  Department & semester profiles with project showcases
-                </li>
-                <li className="flex items-center gap-2">
-                  <CheckCircle2 className="h-4 w-4 text-[#16A34A]" />
-                  Interest-based communities for AI, Robotics, Security, and Design
-                </li>
-              </ul>
-            </div>
-
-            <div className="flex flex-wrap gap-3">
-              <Link
-                to="/register"
-                className="inline-flex items-center gap-2 rounded-lg bg-[#172554] px-5 py-3 text-sm font-semibold text-white hover:bg-blue-950"
-              >
-                <Users className="h-4 w-4" />
-                Create Student Account
-              </Link>
-              <Link
-                to="/login"
-                className="inline-flex items-center gap-2 rounded-lg border border-slate-300 bg-white px-5 py-3 text-sm font-semibold text-[#172554] hover:bg-slate-50"
-              >
-                <CalendarDays className="h-4 w-4" />
-                Explore Demo Workspace
-              </Link>
-            </div>
-          </div>
-        </section>
       </main>
 
       <footer className="border-t border-slate-200 bg-[#F8FAFC] py-8">
         <div className="mx-auto flex max-w-7xl flex-col items-center justify-between gap-4 px-4 text-xs text-[#64748B] sm:flex-row sm:px-6 lg:px-8">
           <p className="font-medium text-[#172554]">Campus Connect — One Campus. Everything Connected.</p>
-          <p>Engineering Campus Networking & Opportunity Platform</p>
+          <p>Engineering Campus Opportunity &amp; Utilities Platform</p>
         </div>
       </footer>
     </div>

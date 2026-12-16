@@ -58,6 +58,13 @@ export const StudentProfileCard: React.FC<StudentProfileCardProps> = ({
             </button>
             <p className="mt-0.5 text-xs text-[#64748B] truncate">
               {student.department} <span aria-hidden="true">·</span> Sem {student.semester}
+              {student.isDemo && (
+                <>
+                  {' '}
+                  <span aria-hidden="true">·</span>{' '}
+                  <span className="text-amber-700">Sample Profile</span>
+                </>
+              )}
             </p>
           </div>
         </div>

@@ -1,5 +1,6 @@
-import React from 'react';
-import { Pin, ShieldCheck, Trash2 } from 'lucide-react';
+import React, { useState } from 'react';
+import { MapPin, Pin, ShieldCheck, Trash2 } from 'lucide-react';
+import { getOrganizerTypeLabel } from '../../constants/campus';
 import { CampusNotice } from '../../types/campus';
 import { formatDateTime } from '../../utils/recommendations';
 
@@ -17,6 +18,7 @@ const CATEGORY_LABELS: Record<CampusNotice['category'], string> = {
 };
 
 export const NoticeCard: React.FC<NoticeCardProps> = ({ notice, canDelete, onDelete }) => {
+  const [avatarError, setAvatarError] = useState(false);
   const isUrgent = notice.category === 'urgent';
 
   return (
@@ -34,7 +36,11 @@ export const NoticeCard: React.FC<NoticeCardProps> = ({ notice, canDelete, onDel
                 {notice.authorRoleLabel}
               </span>
             ) : (
-              <span className="font-medium text-[#64748B]">{notice.authorRoleLabel}</span>
+              <span className="font-medium text-[#64748B]">
+                {notice.authorOrganizerType
+                  ? getOrganizerTypeLabel(notice.authorOrganizerType)
+                  : notice.authorRoleLabel}
+              </span>
             )}
             <span aria-hidden="true" className="text-slate-300">
               ·
@@ -81,7 +87,36 @@ export const NoticeCard: React.FC<NoticeCardProps> = ({ notice, canDelete, onDel
       <p className="mt-2.5 text-sm leading-relaxed text-[#0F172A]/85">{notice.content}</p>
 
       <div className="mt-4 flex flex-wrap items-center gap-2 border-t border-slate-100 pt-3 text-xs text-[#64748B]">
-        <span>Issued by {notice.authorName}</span>
+        <span className="inline-flex items-center gap-2">
+          {notice.authorAvatarUrl && !avatarError ? (
+            <img
+              src={notice.authorAvatarUrl}
+              alt={notice.authorName}
+              referrerPolicy="no-referrer"
+              onError={() => setAvatarError(true)}
+              className="h-5 w-5 rounded-md border border-slate-200 object-cover"
+            />
+          ) : (
+            <span className="flex h-5 w-5 items-center justify-center rounded-md bg-[#172554] text-[9px] font-bold text-white">
+              {(notice.authorName || 'R')
+                .split(' ')
+                .map((w) => w[0])
+                .slice(0, 2)
+                .join('')
+                .toUpperCase()}
+            </span>
+          )}
+          <span className="font-medium text-[#0F172A]">Issued by {notice.authorName}</span>
+        </span>
+        {notice.authorOfficeLocation && (
+          <>
+            <span aria-hidden="true">·</span>
+            <span className="inline-flex items-center gap-1">
+              <MapPin className="h-3 w-3 text-slate-400" />
+              {notice.authorOfficeLocation}
+            </span>
+          </>
+        )}
         {notice.targetDepartments.length > 0 && (
           <>
             <span aria-hidden="true">·</span>

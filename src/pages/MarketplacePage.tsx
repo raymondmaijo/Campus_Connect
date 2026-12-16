@@ -1,8 +1,8 @@
 import React, { useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { Plus, Search, ShoppingBag, X } from 'lucide-react';
+import { Plus, Search, ShoppingBag, Trash2, X } from 'lucide-react';
 import { MarketplaceCard } from '../components/cards/MarketplaceCard';
-import { EmptyState } from '../components/ui/StateViews';
+import { ConfirmDialog, EmptyState } from '../components/ui/StateViews';
 import { MARKETPLACE_CATEGORIES } from '../constants/campus';
 import { useApp } from '../context/AppContext';
 import { MarketplaceListing } from '../types/campus';
@@ -13,6 +13,7 @@ export const MarketplacePage: React.FC = () => {
     marketplaceListings,
     marketplaceInquiries,
     updateMarketplaceStatus,
+    deleteMarketplaceListing,
     createMarketplaceInquiry,
   } = useApp();
 
@@ -21,6 +22,7 @@ export const MarketplacePage: React.FC = () => {
   const [sortBy, setSortBy] = useState<'newest' | 'price-asc' | 'price-desc'>('newest');
   const [search, setSearch] = useState('');
   const [selected, setSelected] = useState<MarketplaceListing | null>(null);
+  const [deleteTargetId, setDeleteTargetId] = useState<string | null>(null);
   const [inquiryMessage, setInquiryMessage] = useState('');
   const [offeredItem, setOfferedItem] = useState('');
 
@@ -255,6 +257,14 @@ export const MarketplacePage: React.FC = () => {
                       Mark {st}
                     </button>
                   ))}
+                  <button
+                    type="button"
+                    onClick={() => setDeleteTargetId(selected.id)}
+                    className="inline-flex items-center gap-1 rounded-lg border border-red-200 px-3 py-1.5 text-xs font-semibold text-[#DC2626] hover:bg-red-50"
+                  >
+                    <Trash2 className="h-3.5 w-3.5" />
+                    Delete Listing
+                  </button>
                 </div>
                 {selectedInquiries.length > 0 && (
                   <div className="mt-3 space-y-2">
@@ -310,6 +320,22 @@ export const MarketplacePage: React.FC = () => {
           </div>
         </div>
       )}
+
+      <ConfirmDialog
+        open={Boolean(deleteTargetId)}
+        title="Delete this marketplace listing?"
+        description="This permanently removes your item and any associated inquiries."
+        confirmLabel="Delete Listing"
+        danger
+        onCancel={() => setDeleteTargetId(null)}
+        onConfirm={() => {
+          if (deleteTargetId) {
+            void deleteMarketplaceListing(deleteTargetId);
+            setSelected(null);
+          }
+          setDeleteTargetId(null);
+        }}
+      />
     </div>
   );
 };

@@ -34,12 +34,6 @@ export const PublicHeader: React.FC = () => {
           >
             Utilities
           </a>
-          <a
-            href="/#community-module"
-            className="hover:text-[#0F172A] transition-colors whitespace-nowrap shrink-0"
-          >
-            Community
-          </a>
         </nav>
 
         <div className="flex items-center shrink-0">
@@ -47,7 +41,7 @@ export const PublicHeader: React.FC = () => {
             to={currentUser ? '/dashboard' : '/login'}
             className="rounded-lg bg-[#2563EB] px-4 py-2 text-sm font-medium text-white transition-colors hover:bg-blue-700 whitespace-nowrap shrink-0"
           >
-            {currentUser ? 'Open Dashboard' : 'Student Sign In'}
+            {currentUser ? 'Open Dashboard' : 'Sign In'}
           </Link>
         </div>
       </div>

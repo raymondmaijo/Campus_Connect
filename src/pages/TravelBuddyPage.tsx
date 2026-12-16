@@ -1,6 +1,6 @@
 import React, { useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { Car, Check, Plus, Search, Shield, X } from 'lucide-react';
+import { Car, Check, Plus, Search, Shield, Trash2, X } from 'lucide-react';
 import { TravelRequestCard } from '../components/cards/TravelRequestCard';
 import { ConfirmDialog, EmptyState } from '../components/ui/StateViews';
 import { useApp } from '../context/AppContext';
@@ -14,17 +14,20 @@ export const TravelBuddyPage: React.FC = () => {
     requestToJoinTravel,
     respondToTravelJoinRequest,
     cancelTravelRequest,
+    deleteTravelRequest,
     flagTravelRequest,
   } = useApp();
 
   const [search, setSearch] = useState('');
   const [dateFilter, setDateFilter] = useState('');
+  const [sortBy, setSortBy] = useState<'soonest' | 'newest' | 'seats'>('soonest');
   const [scope, setScope] = useState<'all' | 'mine' | 'joined'>('all');
   const [joinTarget, setJoinTarget] = useState<TravelRequest | null>(null);
   const [inspectTarget, setInspectTarget] = useState<TravelRequest | null>(null);
   const [joinSeats, setJoinSeats] = useState(1);
   const [joinMessage, setJoinMessage] = useState('');
   const [cancelId, setCancelId] = useState<string | null>(null);
+  const [deleteId, setDeleteId] = useState<string | null>(null);
 
   const today = new Date().toISOString().split('T')[0];
 
@@ -36,7 +39,7 @@ export const TravelBuddyPage: React.FC = () => {
 
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase();
-    return normalizedTrips.filter((t) => {
+    const list = normalizedTrips.filter((t) => {
       if (scope === 'mine' && t.creatorId !== currentUser?.id) return false;
       if (scope === 'joined') {
         const joined = travelJoinRequests.some(
@@ -51,7 +54,17 @@ export const TravelBuddyPage: React.FC = () => {
       }
       return true;
     });
-  }, [normalizedTrips, scope, dateFilter, search, currentUser, travelJoinRequests]);
+
+    return [...list].sort((a, b) => {
+      if (sortBy === 'newest') {
+        return new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime();
+      }
+      if (sortBy === 'seats') {
+        return b.availableSeats - a.availableSeats;
+      }
+      return a.travelDate.localeCompare(b.travelDate);
+    });
+  }, [normalizedTrips, scope, dateFilter, sortBy, search, currentUser, travelJoinRequests]);
 
   const handleJoinSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -123,6 +136,16 @@ export const TravelBuddyPage: React.FC = () => {
             onChange={(e) => setDateFilter(e.target.value)}
             className="rounded-lg border border-slate-200 px-3 py-2 text-xs text-[#0F172A]"
           />
+          <select
+            aria-label="Sort travel requests"
+            value={sortBy}
+            onChange={(e) => setSortBy(e.target.value as 'soonest' | 'newest' | 'seats')}
+            className="rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs font-medium text-[#0F172A]"
+          >
+            <option value="soonest">Soonest Trip</option>
+            <option value="newest">Newest Posted</option>
+            <option value="seats">Most Seats Available</option>
+          </select>
           <div className="relative">
             <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
             <input
@@ -279,19 +302,29 @@ export const TravelBuddyPage: React.FC = () => {
 
             {inspectTarget.creatorId === currentUser?.id ? (
               <div className="space-y-3 border-t border-slate-200 pt-4">
-                <div className="flex items-center justify-between">
+                <div className="flex items-center justify-between gap-2">
                   <h3 className="font-display text-sm font-semibold text-[#0F172A]">
                     Companion Requests ({inspectJoinRequests.length})
                   </h3>
-                  {inspectTarget.status === 'open' && (
+                  <div className="flex items-center gap-3">
+                    {inspectTarget.status === 'open' && (
+                      <button
+                        type="button"
+                        onClick={() => setCancelId(inspectTarget.id)}
+                        className="text-xs font-semibold text-amber-700 hover:underline"
+                      >
+                        Cancel Trip
+                      </button>
+                    )}
                     <button
                       type="button"
-                      onClick={() => setCancelId(inspectTarget.id)}
-                      className="text-xs font-semibold text-[#DC2626] hover:underline"
+                      onClick={() => setDeleteId(inspectTarget.id)}
+                      className="inline-flex items-center gap-1 text-xs font-semibold text-[#DC2626] hover:underline"
                     >
-                      Cancel Trip
+                      <Trash2 className="h-3.5 w-3.5" />
+                      Delete Trip
                     </button>
-                  )}
+                  </div>
                 </div>
 
                 {inspectJoinRequests.length === 0 ? (
@@ -364,6 +397,20 @@ export const TravelBuddyPage: React.FC = () => {
         onConfirm={() => {
           if (cancelId) void cancelTravelRequest(cancelId);
           setCancelId(null);
+          setInspectTarget(null);
+        }}
+      />
+
+      <ConfirmDialog
+        open={Boolean(deleteId)}
+        title="Delete this travel request permanently?"
+        description="This removes the trip and all companion join requests."
+        confirmLabel="Delete Trip"
+        danger
+        onCancel={() => setDeleteId(null)}
+        onConfirm={() => {
+          if (deleteId) void deleteTravelRequest(deleteId);
+          setDeleteId(null);
           setInspectTarget(null);
         }}
       />

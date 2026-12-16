@@ -76,6 +76,10 @@ export const TravelRequestCard: React.FC<TravelRequestCardProps> = ({
             ? trip.creatorContactUnlocked
             : 'Contact unlocked after acceptance'}
         </span>
+        <span aria-hidden="true"> · </span>
+        <span className={trip.isDemo ? 'text-amber-700' : 'text-[#16A34A]'}>
+          {trip.isDemo ? 'Sample Trip' : 'User Trip'}
+        </span>
       </div>
 
       <div className="mt-4 flex items-center justify-between gap-3 border-t border-slate-100 pt-3.5">

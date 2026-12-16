@@ -18,7 +18,7 @@ export const NotificationsPage: React.FC = () => {
         <div>
           <h1 className="font-display text-2xl font-bold text-[#172554]">Notifications</h1>
           <p className="mt-1 text-sm text-[#64748B]">
-            Event recommendations, urgent notices, travel confirmations, and community requests.
+            Event recommendations, urgent notices, marketplace inquiries, lost &amp; found updates, and travel confirmations.
           </p>
         </div>
 

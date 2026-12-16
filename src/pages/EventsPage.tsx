@@ -6,8 +6,10 @@ import { NoticeCard } from '../components/cards/NoticeCard';
 import { EmptyState } from '../components/ui/StateViews';
 import {
   ENGINEERING_DEPARTMENTS,
+  EVEN_SEMESTERS,
   EVENT_CATEGORIES,
-  TECHNICAL_DOMAINS,
+  ORGANIZER_FOCUS_DOMAINS,
+  formatDepartmentWithCode,
 } from '../constants/campus';
 import { useApp } from '../context/AppContext';
 import { rankEventsForStudent } from '../utils/recommendations';
@@ -34,6 +36,7 @@ export const EventsPage: React.FC = () => {
   const [categoryFilter, setCategoryFilter] = useState<string>('all');
   const [departmentFilter, setDepartmentFilter] = useState<string>('all');
   const [timeFilter, setTimeFilter] = useState<'upcoming' | 'completed' | 'all'>('upcoming');
+  const [sortBy, setSortBy] = useState<'match' | 'soonest' | 'deadline' | 'popular'>('match');
   const [eligibleOnly, setEligibleOnly] = useState(false);
 
   const ranked = useMemo(() => {
@@ -100,21 +103,34 @@ export const EventsPage: React.FC = () => {
         const deptOk =
           event.targetDepartments.length === 0 ||
           event.targetDepartments.includes(currentUser.department);
+        const evenTargets = event.targetSemesters.filter((s) => EVEN_SEMESTERS.includes(s));
+        const allowedSemesters = evenTargets.length > 0 ? evenTargets : EVEN_SEMESTERS;
         const semOk =
-          event.targetSemesters.length === 0 ||
-          event.targetSemesters.includes(currentUser.semester);
+          currentUser.role !== 'student' || allowedSemesters.includes(currentUser.semester);
         if (!deptOk || !semOk) return false;
       }
 
       return true;
     });
 
-    if (viewScope === 'all') {
-      return [...list].sort(
-        (a, b) => new Date(a.event.startAt).getTime() - new Date(b.event.startAt).getTime()
-      );
-    }
-    return list;
+    const effectiveSort = sortBy === 'match' && viewScope === 'all' ? 'soonest' : sortBy;
+
+    return [...list].sort((a, b) => {
+      if (effectiveSort === 'soonest') {
+        return new Date(a.event.startAt).getTime() - new Date(b.event.startAt).getTime();
+      }
+      if (effectiveSort === 'deadline') {
+        return (
+          new Date(a.event.registrationDeadline).getTime() -
+          new Date(b.event.registrationDeadline).getTime()
+        );
+      }
+      if (effectiveSort === 'popular') {
+        return b.event.registrationCount - a.event.registrationCount;
+      }
+      if (b.score !== a.score) return b.score - a.score;
+      return new Date(a.event.startAt).getTime() - new Date(b.event.startAt).getTime();
+    });
   }, [
     ranked,
     viewScope,
@@ -124,6 +140,7 @@ export const EventsPage: React.FC = () => {
     categoryFilter,
     departmentFilter,
     timeFilter,
+    sortBy,
     eligibleOnly,
     bookmarks,
     registrations,
@@ -258,8 +275,8 @@ export const EventsPage: React.FC = () => {
                 onChange={(e) => setDomainFilter(e.target.value)}
                 className="rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs font-medium text-[#0F172A] focus:border-[#2563EB] focus:outline-none"
               >
-                <option value="all">All Technical Domains</option>
-                {TECHNICAL_DOMAINS.map((d) => (
+                <option value="all">All Event &amp; Campus Domains</option>
+                {ORGANIZER_FOCUS_DOMAINS.map((d) => (
                   <option key={d} value={d}>
                     {d}
                   </option>
@@ -286,15 +303,15 @@ export const EventsPage: React.FC = () => {
                 onChange={(e) => setDepartmentFilter(e.target.value)}
                 className="rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs font-medium text-[#0F172A] focus:border-[#2563EB] focus:outline-none"
               >
-                <option value="all">All Departments</option>
+                <option value="all">All 9 B.Tech Domains</option>
                 {ENGINEERING_DEPARTMENTS.map((dept) => (
                   <option key={dept} value={dept}>
-                    {dept}
+                    {formatDepartmentWithCode(dept)}
                   </option>
                 ))}
               </select>
 
-              <div className="flex items-center justify-between gap-2">
+              <div className="grid grid-cols-2 gap-2">
                 <select
                   aria-label="Filter by event timing"
                   value={timeFilter}
@@ -304,6 +321,20 @@ export const EventsPage: React.FC = () => {
                   <option value="upcoming">Upcoming</option>
                   <option value="completed">Completed</option>
                   <option value="all">All Dates</option>
+                </select>
+
+                <select
+                  aria-label="Sort events"
+                  value={sortBy}
+                  onChange={(e) =>
+                    setSortBy(e.target.value as 'match' | 'soonest' | 'deadline' | 'popular')
+                  }
+                  className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs font-medium text-[#0F172A] focus:border-[#2563EB] focus:outline-none"
+                >
+                  <option value="match">Best Match</option>
+                  <option value="soonest">Soonest Date</option>
+                  <option value="deadline">Deadline Soon</option>
+                  <option value="popular">Most Registered</option>
                 </select>
               </div>
             </div>

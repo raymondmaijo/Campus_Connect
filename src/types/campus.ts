@@ -1,5 +1,11 @@
 export type UserRole = 'student' | 'organizer' | 'admin';
 
+export type OrganizerType =
+  | 'faculty_coordinator'
+  | 'student_club'
+  | 'department_association'
+  | 'campus_cell';
+
 export type TechnicalDomain =
   | 'Artificial Intelligence and Machine Learning'
   | 'Data Science'
@@ -12,7 +18,12 @@ export type TechnicalDomain =
   | 'Competitive Programming'
   | 'Entrepreneurship'
   | 'Design and UI/UX'
-  | 'General Technical Events';
+  | 'General Technical Events'
+  | 'Cultural & Arts'
+  | 'Sports & Athletics'
+  | 'Social & Volunteering (NSS / NCC)'
+  | 'Career & Placements'
+  | 'Academic & Research';
 
 export type EventCategory =
   | 'Workshops'
@@ -71,6 +82,14 @@ export interface Profile {
   skills: string[];
   expertise: string[];
   projects: StudentProject[];
+  organizerType?: OrganizerType;
+  designation?: string;
+  facultyAdvisorEmail?: string;
+  officialContactEmail?: string;
+  officeLocation?: string;
+  typicalEventFormats?: string[];
+  targetAudience?: string[];
+  websiteUrl?: string;
   createdAt: string;
   isDemo?: boolean;
 }
@@ -79,6 +98,11 @@ export interface CampusEvent {
   id: string;
   organizerId: string;
   organizerName: string;
+  organizerAvatarUrl?: string;
+  organizerType?: OrganizerType;
+  organizerOfficeLocation?: string;
+  organizerOfficialEmail?: string;
+  organizerWebsiteUrl?: string;
   title: string;
   description: string;
   eventType: EventCategory;
@@ -132,6 +156,9 @@ export interface CampusNotice {
   authorId: string;
   authorName: string;
   authorRoleLabel: string;
+  authorAvatarUrl?: string;
+  authorOrganizerType?: OrganizerType;
+  authorOfficeLocation?: string;
   title: string;
   content: string;
   category: NoticeCategory;

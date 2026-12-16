@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { ArrowLeft, Upload } from 'lucide-react';
+import { ArrowLeft, Trash2, Upload } from 'lucide-react';
 import { ErrorBanner } from '../components/ui/StateViews';
 import { COMMON_CAMPUS_LOCATIONS, LOST_FOUND_CATEGORIES } from '../constants/campus';
 import { useApp } from '../context/AppContext';
@@ -30,7 +30,12 @@ export const CreateLostFoundPage: React.FC = () => {
 
   const handleImageUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
-    if (!file || !currentUser) return;
+    e.target.value = '';
+    if (!file) return;
+    if (!currentUser) {
+      setError('Please sign in before uploading an image.');
+      return;
+    }
     setUploading(true);
     setError(null);
     const res = await uploadCampusImage(file, 'lost-found', currentUser.id);
@@ -191,11 +196,34 @@ export const CreateLostFoundPage: React.FC = () => {
 
           <div>
             <label className="block text-sm font-medium text-[#0F172A]">Item Photo (optional)</label>
-            <label className="mt-1.5 flex cursor-pointer items-center justify-center gap-2 rounded-lg border border-dashed border-slate-300 bg-[#F8FAFC] px-4 py-3 text-xs font-medium text-[#172554] hover:border-[#2563EB]">
-              <Upload className="h-4 w-4 text-[#2563EB]" />
-              {uploading ? 'Uploading image...' : imageUrl ? 'Image Attached (Change)' : 'Upload Photo'}
-              <input type="file" accept="image/*" onChange={handleImageUpload} className="hidden" />
-            </label>
+            <div className="mt-1.5 flex items-center gap-2">
+              <label className="flex flex-1 cursor-pointer items-center justify-center gap-2 rounded-lg border border-dashed border-slate-300 bg-[#F8FAFC] px-4 py-3 text-xs font-medium text-[#172554] hover:border-[#2563EB]">
+                <Upload className="h-4 w-4 text-[#2563EB]" />
+                {uploading ? 'Optimizing & uploading...' : imageUrl ? 'Change Photo' : 'Upload Photo'}
+                <input
+                  type="file"
+                  accept="image/jpeg,image/png,image/webp,image/gif"
+                  onChange={handleImageUpload}
+                  disabled={uploading}
+                  className="hidden"
+                />
+              </label>
+              {imageUrl && (
+                <button
+                  type="button"
+                  onClick={() => setImageUrl('')}
+                  className="inline-flex items-center gap-1 rounded-lg border border-red-200 px-3 py-3 text-xs font-semibold text-[#DC2626] hover:bg-red-50"
+                >
+                  <Trash2 className="h-3.5 w-3.5" />
+                  Remove
+                </button>
+              )}
+            </div>
+            {imageUrl && (
+              <div className="mt-2.5 overflow-hidden rounded-lg border border-slate-200 bg-slate-50">
+                <img src={imageUrl} alt="Item preview" className="h-36 w-full object-cover" />
+              </div>
+            )}
           </div>
 
           <div className="flex justify-end gap-3 border-t border-slate-100 pt-4">
@@ -208,10 +236,10 @@ export const CreateLostFoundPage: React.FC = () => {
             </button>
             <button
               type="submit"
-              disabled={saving}
+              disabled={saving || uploading}
               className="rounded-lg bg-[#2563EB] px-5 py-2 text-sm font-semibold text-white hover:bg-blue-700 disabled:opacity-60"
             >
-              {saving ? 'Submitting...' : 'Submit Report'}
+              {uploading ? 'Uploading Photo...' : saving ? 'Submitting...' : 'Submit Report'}
             </button>
           </div>
         </form>
