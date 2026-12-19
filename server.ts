@@ -78,12 +78,12 @@ async function startServer() {
         auth: { persistSession: false, autoRefreshToken: false },
       });
       const [evtRes, profRes] = await Promise.all([
-        client.from('events').select('id').limit(1),
+        client.from('events').select('id, registration_link_clicks').limit(1),
         client.from('profiles').select('id').limit(1),
       ]);
 
       if (evtRes.error || profRes.error) {
-        const msg = (profRes.error || evtRes.error)?.message || 'Schema not initialized.';
+        const msg = (evtRes.error || profRes.error)?.message || 'Schema not initialized.';
         res.status(502).json({
           ok: false,
           connected: false,
@@ -149,8 +149,10 @@ async function startServer() {
     });
 
     const tempEmail = `verify.${crypto.randomUUID().slice(0, 10)}@rajagiri.edu.in`;
+    const tempOrgEmail = `verifyorg.${crypto.randomUUID().slice(0, 10)}@rajagiritech.edu.in`;
     const tempPassword = crypto.randomBytes(24).toString('hex');
     let tempUserId: string | null = null;
+    let tempOrgUserId: string | null = null;
     const checks: Record<string, boolean> = {};
 
     try {
@@ -318,6 +320,96 @@ async function startServer() {
         checks.storageUpload = true;
       }
 
+      // 6. Organizer CRUD verification: Event + event_domains + increment_event_link_click + Notice
+      const { data: createdOrgAuth, error: orgCreateErr } = await adminClient.auth.admin.createUser({
+        email: tempOrgEmail,
+        password: tempPassword,
+        email_confirm: true,
+        user_metadata: { full_name: 'Verification Organizer Club' },
+      });
+      if (orgCreateErr || !createdOrgAuth.user) {
+        throw new Error(`Organizer auth check failed: ${orgCreateErr?.message || 'Unable to create test organizer'}`);
+      }
+      tempOrgUserId = createdOrgAuth.user.id;
+
+      const orgClient = createClient(cfg.supabaseUrl, cfg.supabasePublishableKey, {
+        auth: { persistSession: false, autoRefreshToken: false },
+      });
+      const { error: orgSignInErr } = await orgClient.auth.signInWithPassword({
+        email: tempOrgEmail,
+        password: tempPassword,
+      });
+      if (orgSignInErr) throw new Error(`Organizer sign-in failed: ${orgSignInErr.message}`);
+
+      const { data: orgProfExisting } = await orgClient
+        .from('profiles')
+        .select('id, role, organizer_approved')
+        .eq('id', tempOrgUserId)
+        .maybeSingle();
+
+      if (!orgProfExisting) {
+        const { error: orgProfInsErr } = await orgClient.from('profiles').insert({
+          id: tempOrgUserId,
+          email: tempOrgEmail,
+          full_name: 'Verification Organizer Club',
+          role: 'organizer',
+          organizer_approved: true,
+          college_verified: true,
+        });
+        if (orgProfInsErr) throw new Error(`Organizer profile insert failed: ${orgProfInsErr.message}`);
+      }
+
+      const startAt = new Date(Date.now() + 3 * 86400000);
+      const endAt = new Date(startAt.getTime() + 2 * 3600000);
+      const regDeadline = new Date(startAt.getTime() - 86400000);
+
+      const { data: evtRow, error: evtInsErr } = await orgClient
+        .from('events')
+        .insert({
+          organizer_id: tempOrgUserId,
+          title: 'Verification Campus Event',
+          description: 'Automated verification check for events table and RLS.',
+          event_type: 'Workshops',
+          venue: 'Main Auditorium',
+          start_at: startAt.toISOString(),
+          end_at: endAt.toISOString(),
+          registration_deadline: regDeadline.toISOString(),
+          target_semesters: [2, 4, 6, 8],
+          status: 'published',
+        })
+        .select('id, registration_link_clicks')
+        .single();
+      if (evtInsErr || !evtRow) throw new Error(`Event write failed: ${evtInsErr?.message}`);
+
+      const { error: evtDomErr } = await orgClient
+        .from('event_domains')
+        .insert({ event_id: evtRow.id, domain: 'Artificial Intelligence and Machine Learning' });
+      if (evtDomErr) throw new Error(`Event domains write failed: ${evtDomErr.message}`);
+
+      const { error: clickRpcErr } = await orgClient.rpc('increment_event_link_click', {
+        target_event_id: evtRow.id,
+      });
+      if (clickRpcErr) throw new Error(`Event link click RPC failed: ${clickRpcErr.message}`);
+
+      await orgClient.from('events').delete().eq('id', evtRow.id);
+      checks.organizerEventCrud = true;
+
+      const { data: noticeRow, error: noticeErr } = await orgClient
+        .from('notices')
+        .insert({
+          author_id: tempOrgUserId,
+          title: 'Verification Campus Notice',
+          content: 'Automated verification check for official notices table.',
+          category: 'official',
+          is_verified_official: true,
+          is_pinned: false,
+        })
+        .select('id')
+        .single();
+      if (noticeErr || !noticeRow) throw new Error(`Notice write failed: ${noticeErr?.message}`);
+      await orgClient.from('notices').delete().eq('id', noticeRow.id);
+      checks.organizerNoticeCrud = true;
+
       res.json({
         ok: true,
         verifiedReadWrite: true,
@@ -334,6 +426,9 @@ async function startServer() {
     } finally {
       if (tempUserId) {
         await adminClient.auth.admin.deleteUser(tempUserId).catch(() => undefined);
+      }
+      if (tempOrgUserId) {
+        await adminClient.auth.admin.deleteUser(tempOrgUserId).catch(() => undefined);
       }
     }
   });
@@ -634,6 +729,85 @@ async function startServer() {
       res.json({ ok: true, publicUrl: pub.publicUrl });
     }
   );
+
+  // Fallback click counter map when registration_link_clicks column is not yet added in Supabase
+  const fallbackEventLinkClicks = new Map<string, number>();
+
+  app.get('/api/events/link-clicks', (_req: Request, res: Response) => {
+    res.json({ ok: true, counts: Object.fromEntries(fallbackEventLinkClicks.entries()) });
+  });
+
+  app.post('/api/events/:eventId/link-click', async (req: Request, res: Response) => {
+    const eventId = String(req.params.eventId ?? '').trim();
+    if (!eventId) {
+      res.status(400).json({ ok: false, error: 'Valid eventId is required.' });
+      return;
+    }
+
+    const cfg = getSupabasePublicConfig();
+    const secretKey = readEnv('SUPABASE_SECRET_KEY');
+
+    if (!cfg.configured || !cfg.supabaseUrl || !cfg.supabasePublishableKey) {
+      const next = (fallbackEventLinkClicks.get(eventId) ?? 0) + 1;
+      fallbackEventLinkClicks.set(eventId, next);
+      res.json({ ok: true, persistedTo: 'server-memory', clicks: next });
+      return;
+    }
+
+    const authHeader = req.headers.authorization;
+    const token = authHeader?.startsWith('Bearer ') ? authHeader.slice(7).trim() : '';
+    if (!token) {
+      res.status(401).json({ ok: false, error: 'Authorization Bearer token required.' });
+      return;
+    }
+
+    const callerClient = createClient(cfg.supabaseUrl, cfg.supabasePublishableKey, {
+      global: { headers: { Authorization: `Bearer ${token}` } },
+      auth: { persistSession: false, autoRefreshToken: false },
+    });
+
+    const { data: userData, error: userErr } = await callerClient.auth.getUser(token);
+    if (userErr || !userData.user) {
+      res.status(401).json({ ok: false, error: 'Invalid or expired Supabase session token.' });
+      return;
+    }
+
+    const normalizedEmail = (userData.user.email ?? '').trim().toLowerCase();
+    const [, domain = ''] = normalizedEmail.split('@');
+    if (domain !== 'rajagiri.edu.in' && domain !== 'rajagiritech.edu.in') {
+      res.status(403).json({ ok: false, error: 'Only Rajagiri campus accounts may record event clicks.' });
+      return;
+    }
+
+    if (secretKey) {
+      const adminClient = createClient(cfg.supabaseUrl, secretKey, {
+        auth: { persistSession: false, autoRefreshToken: false },
+      });
+
+      const { data: row, error: fetchErr } = await adminClient
+        .from('events')
+        .select('id, registration_link_clicks')
+        .eq('id', eventId)
+        .maybeSingle();
+
+      if (!fetchErr && row && typeof row.registration_link_clicks === 'number') {
+        const nextClicks = row.registration_link_clicks + 1;
+        const { error: updErr } = await adminClient
+          .from('events')
+          .update({ registration_link_clicks: nextClicks })
+          .eq('id', eventId);
+
+        if (!updErr) {
+          res.json({ ok: true, persistedTo: 'supabase', clicks: nextClicks });
+          return;
+        }
+      }
+    }
+
+    const next = (fallbackEventLinkClicks.get(eventId) ?? 0) + 1;
+    fallbackEventLinkClicks.set(eventId, next);
+    res.json({ ok: true, persistedTo: 'server-memory', clicks: next });
+  });
 
   // Privileged server-side organizer approval route (strictly verifies caller JWT + admin role)
   app.post('/api/admin/organizer-approval', async (req: Request, res: Response) => {

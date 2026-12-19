@@ -2,8 +2,13 @@ import React, { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { CheckCircle2, Database, RefreshCw, ShieldAlert } from 'lucide-react';
 import { ConfirmDialog } from '../components/ui/StateViews';
-import { getOrganizerTypeLabel, inferIdentityFromRajagiriEmail } from '../constants/campus';
+import {
+  USER_GENDER_OPTIONS,
+  getOrganizerTypeLabel,
+  inferIdentityFromRajagiriEmail,
+} from '../constants/campus';
 import { useApp } from '../context/AppContext';
+import { GenderOption } from '../types/campus';
 
 export const SettingsPage: React.FC = () => {
   const {
@@ -15,11 +20,13 @@ export const SettingsPage: React.FC = () => {
     resetDemoWorkspace,
     signInDemo,
     signOut,
+    updateProfile,
   } = useApp();
 
   const [checking, setChecking] = useState(false);
   const [checkResult, setCheckResult] = useState<{ ok: boolean; message: string } | null>(null);
   const [confirmResetOpen, setConfirmResetOpen] = useState(false);
+  const [savingGender, setSavingGender] = useState(false);
 
   const handleVerifySupabase = async () => {
     setChecking(true);
@@ -118,6 +125,38 @@ export const SettingsPage: React.FC = () => {
             <p className="text-xs text-[#64748B]">
               Automatically identified from your Rajagiri email ID ({currentUser?.role}).
             </p>
+          </div>
+        </div>
+
+        <div className="border-t border-slate-100 pt-4">
+          <label htmlFor="settings-gender" className="block text-xs font-semibold text-[#0F172A]">
+            Gender (for Travel Buddy companion eligibility checks)
+          </label>
+          <div className="mt-1.5 flex flex-wrap items-center gap-3">
+            <select
+              id="settings-gender"
+              disabled={savingGender}
+              value={currentUser?.gender ?? ''}
+              onChange={async (e) => {
+                const next = e.target.value as GenderOption | '';
+                setSavingGender(true);
+                await updateProfile({ gender: next || undefined });
+                setSavingGender(false);
+              }}
+              className="rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs font-medium text-[#0F172A]"
+            >
+              <option value="">Not specified</option>
+              {USER_GENDER_OPTIONS.map((opt) => (
+                <option key={opt.value} value={opt.value}>
+                  {opt.label}
+                </option>
+              ))}
+            </select>
+            <span className="text-xs text-[#64748B]">
+              {savingGender
+                ? 'Saving...'
+                : 'Required to join gender-specific Travel Buddy trips.'}
+            </span>
           </div>
         </div>
 

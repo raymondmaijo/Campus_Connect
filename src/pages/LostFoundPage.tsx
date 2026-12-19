@@ -1,11 +1,25 @@
 import React, { useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { CheckCircle2, MessageSquare, PackageSearch, Plus, Search, SearchCheck, Trash2, X } from 'lucide-react';
+import {
+  CheckCircle2,
+  Mail,
+  MessageSquare,
+  PackageSearch,
+  Plus,
+  Search,
+  SearchCheck,
+  Trash2,
+  X,
+} from 'lucide-react';
 import { LostFoundCard } from '../components/cards/LostFoundCard';
-import { ConfirmDialog, EmptyState } from '../components/ui/StateViews';
+import { ConfirmDialog, EmptyState, ErrorBanner } from '../components/ui/StateViews';
 import { LOST_FOUND_CATEGORIES } from '../constants/campus';
 import { useApp } from '../context/AppContext';
 import { LostFoundReport } from '../types/campus';
+import {
+  getFoundConfirmationsForReport,
+  parseFoundConfirmationMessage,
+} from '../utils/lostFound';
 import { findPotentialLostFoundMatches, formatDateTime } from '../utils/recommendations';
 
 export const LostFoundPage: React.FC = () => {
@@ -16,6 +30,7 @@ export const LostFoundPage: React.FC = () => {
     markLostFoundRecovered,
     deleteLostFoundReport,
     sendLostFoundMessage,
+    confirmLostItemFound,
   } = useApp();
 
   const [typeFilter, setTypeFilter] = useState<'all' | 'lost' | 'found'>('all');
@@ -26,6 +41,25 @@ export const LostFoundPage: React.FC = () => {
   const [selectedReport, setSelectedReport] = useState<LostFoundReport | null>(null);
   const [deleteTargetId, setDeleteTargetId] = useState<string | null>(null);
   const [messageText, setMessageText] = useState('');
+
+  // "Found It" confirmation workflow state
+  const [foundItOpen, setFoundItOpen] = useState(false);
+  const [foundContactDetails, setFoundContactDetails] = useState('');
+  const [foundNote, setFoundNote] = useState('');
+  const [foundConfirmed, setFoundConfirmed] = useState(false);
+  const [foundSubmitting, setFoundSubmitting] = useState(false);
+  const [foundError, setFoundError] = useState<string | null>(null);
+  const [foundSuccess, setFoundSuccess] = useState<string | null>(null);
+
+  const openReportModal = (report: LostFoundReport, openFoundForm = false) => {
+    setSelectedReport(report);
+    setFoundItOpen(openFoundForm);
+    setFoundContactDetails(currentUser?.email ?? '');
+    setFoundNote('');
+    setFoundConfirmed(false);
+    setFoundError(null);
+    setFoundSuccess(null);
+  };
 
   // Auto-hide expired items from active view
   const normalizedReports = useMemo(() => {
@@ -73,12 +107,63 @@ export const LostFoundPage: React.FC = () => {
     return lostFoundMessages.filter((m) => m.reportId === selectedReport.id);
   }, [selectedReport, lostFoundMessages]);
 
+  const selectedFoundConfirmations = useMemo(() => {
+    if (!selectedReport) return [];
+    return getFoundConfirmationsForReport(selectedReport.id, lostFoundMessages);
+  }, [selectedReport, lostFoundMessages]);
+
   const handleSendMessage = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!selectedReport || !messageText.trim()) return;
     const res = await sendLostFoundMessage(selectedReport.id, messageText);
     if (res.ok) setMessageText('');
   };
+
+  const handleConfirmFoundSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!selectedReport) return;
+    setFoundError(null);
+    setFoundSuccess(null);
+
+    if (!foundConfirmed) {
+      setFoundError('Please tick the confirmation box to confirm that you found this item.');
+      return;
+    }
+    if (!foundContactDetails.trim()) {
+      setFoundError('Please enter your contact details so the owner can reach you.');
+      return;
+    }
+    if (!foundNote.trim()) {
+      setFoundError('Please enter a note explaining where the item was found or how to collect it.');
+      return;
+    }
+
+    setFoundSubmitting(true);
+    const res = await confirmLostItemFound(selectedReport.id, {
+      contactDetails: foundContactDetails,
+      note: foundNote,
+    });
+    setFoundSubmitting(false);
+
+    if (!res.ok) {
+      setFoundError(res.error || 'Could not send your found confirmation.');
+      return;
+    }
+
+    setFoundItOpen(false);
+    setFoundNote('');
+    setFoundConfirmed(false);
+    setFoundSuccess(
+      `Confirmed! Your contact details and note have been sent to ${selectedReport.reporterName}.`
+    );
+  };
+
+  const canConfirmSelectedFound =
+    Boolean(selectedReport) &&
+    selectedReport?.reportType === 'lost' &&
+    selectedReport.status === 'active' &&
+    Boolean(currentUser) &&
+    selectedReport.reporterId !== currentUser?.id;
 
   return (
     <div className="space-y-6">
@@ -176,19 +261,23 @@ export const LostFoundPage: React.FC = () => {
         <div className="grid gap-5 md:grid-cols-2 lg:grid-cols-3">
           {filtered.map((report) => {
             const matches = findPotentialLostFoundMatches(report, normalizedReports);
+            const confirmations = getFoundConfirmationsForReport(report.id, lostFoundMessages);
             return (
               <LostFoundCard
                 key={report.id}
                 report={report}
                 matchCount={matches.length}
-                onSelect={setSelectedReport}
+                currentUserId={currentUser?.id}
+                foundConfirmationCount={confirmations.length}
+                onSelect={(rep) => openReportModal(rep, false)}
+                onFoundIt={(rep) => openReportModal(rep, true)}
               />
             );
           })}
         </div>
       )}
 
-      {/* Report Detail + Potential Matching + Protected Relay Modal */}
+      {/* Report Detail + Found It Confirmation + Potential Matching + Protected Relay Modal */}
       {selectedReport && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#0F172A]/45 p-4">
           <div className="max-h-[90vh] w-full max-w-2xl overflow-y-auto rounded-2xl border border-slate-200 bg-white p-6 shadow-xl">
@@ -222,8 +311,176 @@ export const LostFoundPage: React.FC = () => {
             </p>
             <p className="mt-2 text-xs text-[#64748B]">
               Location: <strong className="text-[#0F172A]">{selectedReport.location}</strong>{' '}
-              <span aria-hidden="true">·</span> {formatDateTime(selectedReport.incidentAt)}
+              <span aria-hidden="true">·</span> {formatDateTime(selectedReport.incidentAt)}{' '}
+              <span aria-hidden="true">·</span> Reported by{' '}
+              <strong className="text-[#0F172A]">{selectedReport.reporterName}</strong>
             </p>
+
+            {/* Finder "Found It" Confirmation Action & Form */}
+            {canConfirmSelectedFound && (
+              <div className="mt-5 rounded-xl border border-emerald-200 bg-emerald-50/60 p-4">
+                {foundSuccess && (
+                  <div className="mb-3 flex items-start gap-2 rounded-lg border border-emerald-300 bg-white px-3.5 py-2.5 text-xs font-medium text-[#16A34A]">
+                    <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0" />
+                    <span>{foundSuccess}</span>
+                  </div>
+                )}
+
+                {!foundItOpen ? (
+                  <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
+                    <div>
+                      <p className="text-sm font-semibold text-[#172554]">
+                        Did you find this lost item?
+                      </p>
+                      <p className="mt-0.5 text-xs text-[#64748B]">
+                        Confirm you have it and share your contact details and handover note directly
+                        with {selectedReport.reporterName}.
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setFoundItOpen(true);
+                        setFoundError(null);
+                        setFoundSuccess(null);
+                      }}
+                      className="inline-flex shrink-0 items-center justify-center gap-1.5 rounded-lg bg-[#16A34A] px-4 py-2 text-xs font-semibold text-white transition-colors hover:bg-green-700"
+                    >
+                      <CheckCircle2 className="h-4 w-4" />
+                      Found It
+                    </button>
+                  </div>
+                ) : (
+                  <form onSubmit={handleConfirmFoundSubmit} className="space-y-3.5">
+                    <div className="flex items-center justify-between gap-2">
+                      <div>
+                        <p className="text-sm font-semibold text-[#172554]">
+                          Confirm Found Item &amp; Send Contact Details
+                        </p>
+                        <p className="text-xs text-[#64748B]">
+                          Your details and note will be delivered directly to{' '}
+                          <strong>{selectedReport.reporterName}</strong>.
+                        </p>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setFoundItOpen(false);
+                          setFoundError(null);
+                        }}
+                        className="rounded-md px-2 py-1 text-xs font-medium text-[#64748B] hover:bg-white hover:text-[#0F172A]"
+                      >
+                        Cancel
+                      </button>
+                    </div>
+
+                    {foundError && (
+                      <ErrorBanner message={foundError} onDismiss={() => setFoundError(null)} />
+                    )}
+
+                    <div>
+                      <label
+                        htmlFor="found-contact-input"
+                        className="block text-xs font-semibold text-[#0F172A]"
+                      >
+                        Your Contact Details *
+                      </label>
+                      <div className="relative mt-1">
+                        <Mail className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
+                        <input
+                          id="found-contact-input"
+                          type="text"
+                          value={foundContactDetails}
+                          onChange={(e) => setFoundContactDetails(e.target.value)}
+                          placeholder="e.g., +91 98765 43210 or yourname@rajagiri.edu.in"
+                          className="w-full rounded-lg border border-slate-300 bg-white py-2 pl-9 pr-3.5 text-sm text-[#0F172A] focus:border-[#16A34A] focus:outline-none"
+                        />
+                      </div>
+                    </div>
+
+                    <div>
+                      <label
+                        htmlFor="found-note-input"
+                        className="block text-xs font-semibold text-[#0F172A]"
+                      >
+                        Note to {selectedReport.reporterName} *
+                      </label>
+                      <textarea
+                        id="found-note-input"
+                        rows={3}
+                        value={foundNote}
+                        onChange={(e) => setFoundNote(e.target.value)}
+                        placeholder="Mention where you found the item, where they can collect it (e.g., Security Desk / CS Block), or when you are available on campus..."
+                        className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3.5 py-2 text-sm text-[#0F172A] focus:border-[#16A34A] focus:outline-none"
+                      />
+                    </div>
+
+                    <label className="flex cursor-pointer items-start gap-2.5 rounded-lg border border-emerald-200 bg-white px-3 py-2.5 text-xs text-[#0F172A]">
+                      <input
+                        type="checkbox"
+                        checked={foundConfirmed}
+                        onChange={(e) => setFoundConfirmed(e.target.checked)}
+                        className="mt-0.5 h-4 w-4 rounded border-slate-300 text-[#16A34A]"
+                      />
+                      <span>
+                        I confirm that I have found this lost item and want to send my contact
+                        details and note to <strong>{selectedReport.reporterName}</strong>.
+                      </span>
+                    </label>
+
+                    <div className="flex justify-end gap-2">
+                      <button
+                        type="submit"
+                        disabled={foundSubmitting}
+                        className="inline-flex items-center gap-1.5 rounded-lg bg-[#16A34A] px-4 py-2 text-xs font-semibold text-white transition-colors hover:bg-green-700 disabled:opacity-60"
+                      >
+                        <CheckCircle2 className="h-4 w-4" />
+                        {foundSubmitting
+                          ? 'Sending Confirmation...'
+                          : 'Confirm & Send Contact Details'}
+                      </button>
+                    </div>
+                  </form>
+                )}
+              </div>
+            )}
+
+            {/* Received Finder Confirmations & Contact Details */}
+            {selectedFoundConfirmations.length > 0 && (
+              <div className="mt-5 rounded-xl border border-emerald-200 bg-emerald-50/70 p-4">
+                <div className="flex items-center gap-2 text-xs font-semibold text-[#16A34A]">
+                  <CheckCircle2 className="h-4 w-4" />
+                  Finder Confirmations &amp; Contact Details ({selectedFoundConfirmations.length})
+                </div>
+                <div className="mt-2.5 space-y-2.5">
+                  {selectedFoundConfirmations.map((conf) => (
+                    <div
+                      key={conf.id}
+                      className="rounded-lg border border-emerald-200 bg-white p-3 text-xs"
+                    >
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <span className="font-semibold text-[#0F172A]">
+                          {conf.senderName}{' '}
+                          <span className="ml-1 inline-block rounded bg-emerald-100 px-1.5 py-0.5 text-[10px] font-semibold text-[#16A34A]">
+                            Confirmed Found
+                          </span>
+                        </span>
+                        <span className="font-mono text-[11px] text-[#64748B] tabular-nums">
+                          {formatDateTime(conf.createdAt)}
+                        </span>
+                      </div>
+                      <p className="mt-2 text-[#0F172A]">
+                        <span className="font-semibold text-[#64748B]">Contact Details:</span>{' '}
+                        <span className="font-medium text-[#172554]">{conf.contactDetails}</span>
+                      </p>
+                      <p className="mt-1 whitespace-pre-line text-[#0F172A]">
+                        <span className="font-semibold text-[#64748B]">Note:</span> {conf.note}
+                      </p>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
 
             {/* Potential Matches */}
             {selectedMatches.length > 0 && (
@@ -237,7 +494,7 @@ export const LostFoundPage: React.FC = () => {
                     <button
                       key={match.id}
                       type="button"
-                      onClick={() => setSelectedReport(match)}
+                      onClick={() => openReportModal(match, false)}
                       className="flex w-full items-center justify-between rounded-lg bg-white px-3 py-2 text-left text-xs border border-slate-200 hover:border-[#2563EB]"
                     >
                       <div>
@@ -260,9 +517,11 @@ export const LostFoundPage: React.FC = () => {
                 {selectedReport.status === 'active' && (
                   <button
                     type="button"
-                    onClick={() => {
-                      void markLostFoundRecovered(selectedReport.id);
-                      setSelectedReport({ ...selectedReport, status: 'recovered' });
+                    onClick={async () => {
+                      const res = await markLostFoundRecovered(selectedReport.id);
+                      if (res.ok) {
+                        setSelectedReport({ ...selectedReport, status: 'recovered' });
+                      }
                     }}
                     className="inline-flex items-center gap-1.5 rounded-lg bg-[#16A34A] px-4 py-2 text-xs font-semibold text-white hover:bg-green-700"
                   >
@@ -288,24 +547,53 @@ export const LostFoundPage: React.FC = () => {
                 Protected In-App Communication
               </div>
               <p className="mt-1 text-xs text-[#64748B]">
-                Personal phone numbers and emails stay private. Coordinate handover safely below.
+                Personal phone numbers and emails stay private unless you share them in a handover
+                note. Coordinate handover safely below.
               </p>
 
               <div className="mt-3 max-h-44 space-y-2 overflow-y-auto rounded-lg bg-[#F8FAFC] p-3">
                 {selectedMessages.length === 0 ? (
                   <p className="text-xs text-[#64748B]">No messages yet. Start a handover thread.</p>
                 ) : (
-                  selectedMessages.map((msg) => (
-                    <div key={msg.id} className="rounded-lg bg-white p-2.5 text-xs border border-slate-100">
-                      <div className="flex items-center justify-between text-[#64748B]">
-                        <span className="font-semibold text-[#0F172A]">{msg.senderName}</span>
-                        <span className="font-mono text-[11px] tabular-nums">
-                          {formatDateTime(msg.createdAt)}
-                        </span>
+                  selectedMessages.map((msg) => {
+                    const parsed = parseFoundConfirmationMessage(msg.message);
+                    return (
+                      <div
+                        key={msg.id}
+                        className={`rounded-lg bg-white p-2.5 text-xs border ${
+                          parsed.isFoundConfirmation ? 'border-emerald-200' : 'border-slate-100'
+                        }`}
+                      >
+                        <div className="flex items-center justify-between text-[#64748B]">
+                          <span className="font-semibold text-[#0F172A]">
+                            {msg.senderName}
+                            {parsed.isFoundConfirmation && (
+                              <span className="ml-1.5 rounded bg-emerald-100 px-1.5 py-0.5 text-[10px] font-semibold text-[#16A34A]">
+                                Found It Confirmed
+                              </span>
+                            )}
+                          </span>
+                          <span className="font-mono text-[11px] tabular-nums">
+                            {formatDateTime(msg.createdAt)}
+                          </span>
+                        </div>
+                        {parsed.isFoundConfirmation ? (
+                          <div className="mt-1.5 space-y-1 text-[#0F172A]">
+                            <p>
+                              <span className="font-semibold text-[#64748B]">Contact:</span>{' '}
+                              {parsed.contactDetails}
+                            </p>
+                            <p className="whitespace-pre-line">
+                              <span className="font-semibold text-[#64748B]">Note:</span>{' '}
+                              {parsed.note}
+                            </p>
+                          </div>
+                        ) : (
+                          <p className="mt-1 text-[#0F172A]">{msg.message}</p>
+                        )}
                       </div>
-                      <p className="mt-1 text-[#0F172A]">{msg.message}</p>
-                    </div>
-                  ))
+                    );
+                  })
                 )}
               </div>
 
@@ -336,10 +624,10 @@ export const LostFoundPage: React.FC = () => {
         confirmLabel="Delete Report"
         danger
         onCancel={() => setDeleteTargetId(null)}
-        onConfirm={() => {
+        onConfirm={async () => {
           if (deleteTargetId) {
-            void deleteLostFoundReport(deleteTargetId);
-            setSelectedReport(null);
+            const res = await deleteLostFoundReport(deleteTargetId);
+            if (res.ok) setSelectedReport(null);
           }
           setDeleteTargetId(null);
         }}

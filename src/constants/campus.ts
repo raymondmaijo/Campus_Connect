@@ -1,10 +1,13 @@
 import {
   EventCategory,
+  GenderOption,
   LostFoundCategory,
   MarketplaceCategory,
   NoticeCategory,
   OrganizerType,
+  Profile,
   TechnicalDomain,
+  TravelGenderPreference,
 } from '../types/campus';
 
 export const COLLEGE_NAME = 'Rajagiri School of Engineering & Technology (Campus Connect)';
@@ -446,6 +449,27 @@ export function inferOrganizerTypeFromEmail(
   return detected.classification === 'club' ? 'student_club' : 'faculty_coordinator';
 }
 
+export function isFacultyUser(
+  profile: Pick<Profile, 'email' | 'fullName' | 'organizerType'> | null | undefined
+): boolean {
+  if (!profile) return false;
+  const check = parseRajagiriEmailRole(profile.email);
+  if (!check.valid || check.accountType !== 'organizer') {
+    return false;
+  }
+  if (profile.organizerType === 'faculty_coordinator') {
+    return true;
+  }
+  if (
+    profile.organizerType === 'student_club' ||
+    profile.organizerType === 'department_association' ||
+    profile.organizerType === 'campus_cell'
+  ) {
+    return false;
+  }
+  return inferIdentityFromRajagiriEmail(profile.email, profile.fullName).classification === 'faculty';
+}
+
 export const TECHNICAL_DOMAINS: TechnicalDomain[] = [
   'Artificial Intelligence and Machine Learning',
   'Data Science',
@@ -473,6 +497,48 @@ export const ORGANIZER_FOCUS_DOMAINS: TechnicalDomain[] = [
   ...TECHNICAL_DOMAINS,
   ...CAMPUS_NON_TECH_DOMAINS,
 ];
+
+export function parseCustomDomains(raw: string): string[] {
+  const seen = new Set<string>();
+  const result: string[] = [];
+  for (const part of raw.split(',')) {
+    const trimmed = part.trim();
+    if (!trimmed) continue;
+    const key = trimmed.toLowerCase();
+    if (!seen.has(key)) {
+      seen.add(key);
+      result.push(trimmed);
+    }
+  }
+  return result;
+}
+
+export function mergeDomainSelections(
+  selectedPresets: TechnicalDomain[],
+  otherEnabled: boolean,
+  otherText: string
+): TechnicalDomain[] {
+  const seen = new Set<string>();
+  const combined: TechnicalDomain[] = [];
+  const pushUnique = (val: string) => {
+    const trimmed = val.trim();
+    if (!trimmed) return;
+    const key = trimmed.toLowerCase();
+    if (!seen.has(key)) {
+      seen.add(key);
+      combined.push(trimmed);
+    }
+  };
+  for (const d of selectedPresets) {
+    pushUnique(d);
+  }
+  if (otherEnabled) {
+    for (const custom of parseCustomDomains(otherText)) {
+      pushUnique(custom);
+    }
+  }
+  return combined;
+}
 
 export const TYPICAL_EVENT_FORMATS: string[] = [
   'Workshops',
@@ -549,6 +615,31 @@ export const TRANSPORT_PREFERENCES: string[] = [
   'Train / Carpool',
   'Personal Two-Wheeler (Helmet Included)',
 ];
+
+export const USER_GENDER_OPTIONS: Array<{ value: GenderOption; label: string }> = [
+  { value: 'female', label: 'Female' },
+  { value: 'male', label: 'Male' },
+  { value: 'non_binary', label: 'Non-binary' },
+  { value: 'prefer_not_to_say', label: 'Prefer not to say' },
+];
+
+export const TRAVEL_GENDER_OPTIONS: Array<{
+  value: TravelGenderPreference;
+  label: string;
+  shortLabel: string;
+}> = [
+  { value: 'any', label: 'Open to All Campusers (Any Gender)', shortLabel: 'Open to All' },
+  { value: 'female_only', label: 'Female Companions Only', shortLabel: 'Female Only' },
+  { value: 'male_only', label: 'Male Companions Only', shortLabel: 'Male Only' },
+];
+
+export function getTravelGenderLabel(
+  pref?: TravelGenderPreference | null,
+  variant: 'full' | 'short' = 'short'
+): string {
+  const found = TRAVEL_GENDER_OPTIONS.find((opt) => opt.value === pref) ?? TRAVEL_GENDER_OPTIONS[0];
+  return variant === 'full' ? found.label : found.shortLabel;
+}
 
 export const COMMON_CAMPUS_LOCATIONS: string[] = [
   'Main Academic Block',

@@ -1,5 +1,9 @@
 export type UserRole = 'student' | 'organizer' | 'admin';
 
+export type GenderOption = 'female' | 'male' | 'non_binary' | 'prefer_not_to_say';
+
+export type TravelGenderPreference = 'any' | 'female_only' | 'male_only';
+
 export type OrganizerType =
   | 'faculty_coordinator'
   | 'student_club'
@@ -23,7 +27,8 @@ export type TechnicalDomain =
   | 'Sports & Athletics'
   | 'Social & Volunteering (NSS / NCC)'
   | 'Career & Placements'
-  | 'Academic & Research';
+  | 'Academic & Research'
+  | (string & {});
 
 export type EventCategory =
   | 'Workshops'
@@ -75,6 +80,7 @@ export interface Profile {
   onboardingCompleted: boolean;
   department: string;
   semester: number;
+  gender?: GenderOption;
   avatarUrl?: string;
   bio: string;
   technicalDomains: TechnicalDomain[];
@@ -117,7 +123,7 @@ export interface CampusEvent {
   eligibility: string;
   externalRegistrationUrl?: string;
   maxCapacity?: number;
-  registrationCount: number;
+  registrationLinkClicks: number;
   status: 'draft' | 'published' | 'cancelled' | 'completed';
   createdAt: string;
   isDemo?: boolean;
@@ -208,9 +214,8 @@ export interface MarketplaceListing {
   description: string;
   category: MarketplaceCategory;
   condition: 'New' | 'Like New' | 'Good' | 'Fair';
-  listingType: 'sell' | 'exchange' | 'free';
+  listingType: 'sell' | 'free';
   price: number;
-  exchangeFor?: string;
   imageUrls: string[];
   status: 'available' | 'reserved' | 'sold';
   organizerRulesAcknowledged?: boolean;
@@ -223,9 +228,8 @@ export interface MarketplaceInquiry {
   listingId: string;
   buyerId: string;
   buyerName: string;
-  inquiryType: 'buy' | 'exchange' | 'claim';
+  inquiryType: 'buy' | 'claim';
   message: string;
-  offeredItem?: string;
   status: 'pending' | 'accepted' | 'declined';
   createdAt: string;
 }
@@ -243,6 +247,8 @@ export interface TravelRequest {
   approximateTime: string;
   transportPreference: string;
   availableSeats: number;
+  genderPreference: TravelGenderPreference;
+  companionRequirements?: string;
   notes: string;
   status: 'open' | 'full' | 'completed' | 'cancelled' | 'expired';
   flaggedCount: number;

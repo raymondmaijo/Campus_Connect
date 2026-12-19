@@ -4,17 +4,16 @@ import {
   ArrowLeft,
   Bookmark,
   CalendarDays,
-  CheckCircle2,
   Edit3,
   ExternalLink,
   Globe,
   Mail,
   MapPin,
+  MousePointerClick,
   ShieldCheck,
   Sparkles,
-  Users,
 } from 'lucide-react';
-import { ConfirmDialog, EmptyState } from '../components/ui/StateViews';
+import { EmptyState } from '../components/ui/StateViews';
 import { EVEN_SEMESTERS, getOrganizerTypeLabel } from '../constants/campus';
 import { useApp } from '../context/AppContext';
 import {
@@ -30,16 +29,13 @@ export const EventDetailsPage: React.FC = () => {
   const {
     currentUser,
     isOrganizer,
+    isFaculty,
     events,
     bookmarks,
-    registrations,
     toggleEventBookmark,
-    registerForEvent,
-    cancelEventRegistration,
+    recordEventLinkClick,
   } = useApp();
 
-  const [notes, setNotes] = useState('');
-  const [confirmCancelOpen, setConfirmCancelOpen] = useState(false);
   const [imgError, setImgError] = useState(false);
   const [avatarError, setAvatarError] = useState(false);
 
@@ -65,9 +61,6 @@ export const EventDetailsPage: React.FC = () => {
   const recommendation = calculateEventRecommendation(event, currentUser);
   const isBookmarked = bookmarks.some(
     (b) => b.eventId === event.id && b.studentId === currentUser?.id
-  );
-  const myRegistration = registrations.find(
-    (r) => r.eventId === event.id && r.studentId === currentUser?.id && r.status !== 'cancelled'
   );
   const closed = isDeadlinePassed(event.registrationDeadline) || event.status !== 'published';
   const evenTargets = event.targetSemesters.filter((s) => EVEN_SEMESTERS.includes(s));
@@ -266,33 +259,19 @@ export const EventDetailsPage: React.FC = () => {
               </div>
 
               <div className="flex items-start gap-2.5">
-                <Users className="mt-0.5 h-4 w-4 shrink-0 text-[#2563EB]" />
+                <MousePointerClick className="mt-0.5 h-4 w-4 shrink-0 text-[#2563EB]" />
                 <div>
-                  <p className="font-medium text-[#0F172A]">Registrations</p>
+                  <p className="font-medium text-[#0F172A]">Registration Link Clicks</p>
                   <p className="text-xs text-[#64748B] tabular-nums">
-                    {event.registrationCount}
-                    {event.maxCapacity ? ` / ${event.maxCapacity} seats` : ' students registered'}
+                    {event.registrationLinkClicks}{' '}
+                    {event.registrationLinkClicks === 1 ? 'click' : 'clicks'}
                   </p>
                 </div>
               </div>
             </div>
 
             <div className="border-t border-slate-200 pt-4 space-y-3">
-              {myRegistration ? (
-                <div className="space-y-3">
-                  <div className="flex items-center gap-2 rounded-lg bg-[#16A34A]/10 px-3 py-2 text-xs font-semibold text-[#16A34A]">
-                    <CheckCircle2 className="h-4 w-4 shrink-0" />
-                    You are registered ({myRegistration.status})
-                  </div>
-                  <button
-                    type="button"
-                    onClick={() => setConfirmCancelOpen(true)}
-                    className="w-full rounded-lg border border-slate-300 bg-white px-4 py-2 text-xs font-semibold text-[#DC2626] hover:bg-red-50"
-                  >
-                    Cancel Registration
-                  </button>
-                </div>
-              ) : (
+              {!isFaculty && (
                 <div className="space-y-3">
                   {isIneligibleSemester && (
                     <div className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-800">
@@ -301,25 +280,38 @@ export const EventDetailsPage: React.FC = () => {
                       {currentUser?.semester}.
                     </div>
                   )}
-                  <input
-                    type="text"
-                    value={notes}
-                    onChange={(e) => setNotes(e.target.value)}
-                    placeholder="Optional team or dietary note..."
-                    className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs focus:border-[#2563EB] focus:outline-none"
-                  />
-                  <button
-                    type="button"
-                    disabled={closed || isIneligibleSemester}
-                    onClick={() => void registerForEvent(event.id, notes)}
-                    className="w-full rounded-lg bg-[#2563EB] px-4 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-blue-700 disabled:cursor-not-allowed disabled:bg-slate-200 disabled:text-slate-500"
-                  >
-                    {closed
-                      ? 'Registration Closed'
-                      : isIneligibleSemester
-                        ? 'Even Semesters Only'
-                        : 'Register for Event'}
-                  </button>
+                  {closed ? (
+                    <button
+                      type="button"
+                      disabled
+                      className="w-full cursor-not-allowed rounded-lg bg-slate-200 px-4 py-2.5 text-sm font-semibold text-slate-500"
+                    >
+                      Registration Closed
+                    </button>
+                  ) : isIneligibleSemester ? (
+                    <button
+                      type="button"
+                      disabled
+                      className="w-full cursor-not-allowed rounded-lg bg-slate-200 px-4 py-2.5 text-sm font-semibold text-slate-500"
+                    >
+                      Even Semesters Only
+                    </button>
+                  ) : safeExternalUrl ? (
+                    <a
+                      href={safeExternalUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      onClick={() => void recordEventLinkClick(event.id)}
+                      className="flex w-full items-center justify-center gap-2 rounded-lg bg-[#2563EB] px-4 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-blue-700"
+                    >
+                      Open Registration Link
+                      <ExternalLink className="h-4 w-4" />
+                    </a>
+                  ) : (
+                    <div className="rounded-lg border border-slate-200 bg-white px-3 py-2.5 text-center text-xs text-[#64748B]">
+                      Registration link has not been added by the organizer yet.
+                    </div>
+                  )}
                 </div>
               )}
 
@@ -331,35 +323,10 @@ export const EventDetailsPage: React.FC = () => {
                 <Bookmark className={`h-4 w-4 ${isBookmarked ? 'fill-[#2563EB] text-[#2563EB]' : ''}`} />
                 {isBookmarked ? 'Bookmarked' : 'Bookmark Event'}
               </button>
-
-              {safeExternalUrl && (
-                <a
-                  href={safeExternalUrl}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="flex w-full items-center justify-center gap-1.5 rounded-lg border border-slate-200 px-4 py-2 text-xs font-medium text-[#172554] hover:bg-white"
-                >
-                  External Registration Link
-                  <ExternalLink className="h-3.5 w-3.5" />
-                </a>
-              )}
             </div>
           </aside>
         </div>
       </div>
-
-      <ConfirmDialog
-        open={confirmCancelOpen}
-        title="Cancel event registration?"
-        description={`You will release your reserved spot for ${event.title}. You can register again before the deadline if seats remain.`}
-        confirmLabel="Cancel Registration"
-        danger
-        onCancel={() => setConfirmCancelOpen(false)}
-        onConfirm={() => {
-          setConfirmCancelOpen(false);
-          void cancelEventRegistration(event.id);
-        }}
-      />
     </div>
   );
 };

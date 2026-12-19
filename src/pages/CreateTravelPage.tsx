@@ -2,8 +2,12 @@ import React, { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { ArrowLeft } from 'lucide-react';
 import { ErrorBanner } from '../components/ui/StateViews';
-import { TRANSPORT_PREFERENCES } from '../constants/campus';
+import {
+  TRANSPORT_PREFERENCES,
+  TRAVEL_GENDER_OPTIONS,
+} from '../constants/campus';
 import { useApp } from '../context/AppContext';
+import { TravelGenderPreference } from '../types/campus';
 
 const DESTINATION_SUGGESTIONS = [
   'Aluva Railway Station',
@@ -26,6 +30,8 @@ export const CreateTravelPage: React.FC = () => {
   const [approximateTime, setApproximateTime] = useState('05:30 PM');
   const [transportPreference, setTransportPreference] = useState(TRANSPORT_PREFERENCES[0]);
   const [availableSeats, setAvailableSeats] = useState(2);
+  const [genderPreference, setGenderPreference] = useState<TravelGenderPreference>('any');
+  const [companionRequirements, setCompanionRequirements] = useState('');
   const [notes, setNotes] = useState('');
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -37,6 +43,14 @@ export const CreateTravelPage: React.FC = () => {
       setError('Starting location, destination, date, and departure time are required.');
       return;
     }
+    if (Number.isNaN(Date.parse(travelDate))) {
+      setError('Please select a valid travel date.');
+      return;
+    }
+    if (!Number.isInteger(availableSeats) || availableSeats < 1 || availableSeats > 10) {
+      setError('Available seats must be a whole number between 1 and 10.');
+      return;
+    }
 
     setSaving(true);
     const res = await createTravelRequest({
@@ -46,6 +60,8 @@ export const CreateTravelPage: React.FC = () => {
       approximateTime: approximateTime.trim(),
       transportPreference,
       availableSeats,
+      genderPreference,
+      companionRequirements: companionRequirements.trim() || undefined,
       notes: notes.trim() || 'Looking for student companions along this route.',
     });
     setSaving(false);
@@ -137,10 +153,13 @@ export const CreateTravelPage: React.FC = () => {
               <label className="block text-sm font-medium text-[#0F172A]">Available Seats</label>
               <input
                 type="number"
-                min={0}
-                max={8}
-                value={availableSeats}
-                onChange={(e) => setAvailableSeats(Number(e.target.value))}
+                min={1}
+                max={10}
+                value={Number.isFinite(availableSeats) ? availableSeats : ''}
+                onChange={(e) => {
+                  const parsed = Number.parseInt(e.target.value, 10);
+                  setAvailableSeats(Number.isNaN(parsed) ? 1 : Math.min(10, Math.max(1, parsed)));
+                }}
                 className="mt-1.5 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
               />
             </div>
@@ -161,6 +180,48 @@ export const CreateTravelPage: React.FC = () => {
                 </option>
               ))}
             </select>
+          </div>
+
+          <div className="rounded-xl border border-slate-200 bg-[#F8FAFC] p-4 space-y-4">
+            <div>
+              <h2 className="font-display text-sm font-semibold text-[#172554]">
+                Companion Filters &amp; Requirements
+              </h2>
+              <p className="text-xs text-[#64748B]">
+                Set companion eligibility criteria (such as gender preference) and any specific
+                travel requirements. Ineligible students will see why they cannot request a seat.
+              </p>
+            </div>
+
+            <div>
+              <label className="block text-xs font-semibold text-[#0F172A]">
+                Gender Requirement
+              </label>
+              <select
+                value={genderPreference}
+                onChange={(e) => setGenderPreference(e.target.value as TravelGenderPreference)}
+                className="mt-1.5 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm"
+              >
+                {TRAVEL_GENDER_OPTIONS.map((opt) => (
+                  <option key={opt.value} value={opt.value}>
+                    {opt.label}
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            <div>
+              <label className="block text-xs font-semibold text-[#0F172A]">
+                Specific Travel Buddy Requirements (Optional)
+              </label>
+              <input
+                type="text"
+                value={companionRequirements}
+                onChange={(e) => setCompanionRequirements(e.target.value)}
+                placeholder="e.g., Light cabin bag only, split UPI fare evenly, valid college ID"
+                className="mt-1.5 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm"
+              />
+            </div>
           </div>
 
           <div>

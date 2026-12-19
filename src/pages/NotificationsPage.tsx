@@ -5,12 +5,15 @@ import { EmptyState } from '../components/ui/StateViews';
 import { useApp } from '../context/AppContext';
 
 export const NotificationsPage: React.FC = () => {
-  const { notifications, markNotificationRead, markAllNotificationsRead } = useApp();
+  const { isFaculty, notifications, markNotificationRead, markAllNotificationsRead } = useApp();
   const [filter, setFilter] = useState<'all' | 'unread'>('all');
 
-  const unreadCount = notifications.filter((n) => !n.isRead).length;
+  const scopedNotifications = isFaculty
+    ? notifications.filter((n) => n.category !== 'lost_found' && n.category !== 'marketplace')
+    : notifications;
+  const unreadCount = scopedNotifications.filter((n) => !n.isRead).length;
   const visible =
-    filter === 'unread' ? notifications.filter((n) => !n.isRead) : notifications;
+    filter === 'unread' ? scopedNotifications.filter((n) => !n.isRead) : scopedNotifications;
 
   return (
     <div className="mx-auto max-w-4xl space-y-6">
@@ -18,7 +21,9 @@ export const NotificationsPage: React.FC = () => {
         <div>
           <h1 className="font-display text-2xl font-bold text-[#172554]">Notifications</h1>
           <p className="mt-1 text-sm text-[#64748B]">
-            Event recommendations, urgent notices, marketplace inquiries, lost &amp; found updates, and travel confirmations.
+            {isFaculty
+              ? 'Campus event alerts, official notices, and travel updates.'
+              : 'Event recommendations, urgent notices, marketplace inquiries, lost & found updates, and travel confirmations.'}
           </p>
         </div>
 
@@ -31,7 +36,7 @@ export const NotificationsPage: React.FC = () => {
                 filter === 'all' ? 'bg-white text-[#172554] shadow-sm' : 'text-[#64748B]'
               }`}
             >
-              All ({notifications.length})
+              All ({scopedNotifications.length})
             </button>
             <button
               type="button"

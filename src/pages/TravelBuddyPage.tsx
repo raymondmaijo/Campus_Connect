@@ -1,10 +1,15 @@
 import React, { useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { Car, Check, Plus, Search, Shield, Trash2, X } from 'lucide-react';
+import { AlertCircle, Car, Check, Plus, Search, Shield, ShieldCheck, Trash2, X } from 'lucide-react';
 import { TravelRequestCard } from '../components/cards/TravelRequestCard';
-import { ConfirmDialog, EmptyState } from '../components/ui/StateViews';
+import { ConfirmDialog, EmptyState, ErrorBanner } from '../components/ui/StateViews';
+import {
+  TRAVEL_GENDER_OPTIONS,
+  getTravelGenderLabel,
+} from '../constants/campus';
 import { useApp } from '../context/AppContext';
-import { TravelRequest } from '../types/campus';
+import { TravelGenderPreference, TravelRequest } from '../types/campus';
+import { evaluateTravelEligibility } from '../utils/recommendations';
 
 export const TravelBuddyPage: React.FC = () => {
   const {
@@ -20,12 +25,16 @@ export const TravelBuddyPage: React.FC = () => {
 
   const [search, setSearch] = useState('');
   const [dateFilter, setDateFilter] = useState('');
+  const [genderFilter, setGenderFilter] = useState<'all' | TravelGenderPreference>('all');
+  const [eligibilityFilter, setEligibilityFilter] = useState<'all' | 'eligible' | 'ineligible'>('all');
   const [sortBy, setSortBy] = useState<'soonest' | 'newest' | 'seats'>('soonest');
   const [scope, setScope] = useState<'all' | 'mine' | 'joined'>('all');
   const [joinTarget, setJoinTarget] = useState<TravelRequest | null>(null);
   const [inspectTarget, setInspectTarget] = useState<TravelRequest | null>(null);
   const [joinSeats, setJoinSeats] = useState(1);
   const [joinMessage, setJoinMessage] = useState('');
+  const [joinError, setJoinError] = useState<string | null>(null);
+  const [joinSaving, setJoinSaving] = useState(false);
   const [cancelId, setCancelId] = useState<string | null>(null);
   const [deleteId, setDeleteId] = useState<string | null>(null);
 
@@ -37,6 +46,14 @@ export const TravelBuddyPage: React.FC = () => {
     );
   }, [travelRequests, today]);
 
+  const ineligibleCount = useMemo(() => {
+    if (!currentUser) return 0;
+    return normalizedTrips.filter((t) => {
+      const res = evaluateTravelEligibility(t, currentUser);
+      return !res.isOwner && !res.eligible;
+    }).length;
+  }, [normalizedTrips, currentUser]);
+
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase();
     const list = normalizedTrips.filter((t) => {
@@ -47,9 +64,21 @@ export const TravelBuddyPage: React.FC = () => {
         );
         if (!joined) return false;
       }
+      if (genderFilter !== 'all' && t.genderPreference !== genderFilter) return false;
+
+      if (eligibilityFilter !== 'all') {
+        const eligibility = evaluateTravelEligibility(t, currentUser);
+        if (eligibilityFilter === 'eligible' && !eligibility.eligible) return false;
+        if (eligibilityFilter === 'ineligible' && (eligibility.isOwner || eligibility.eligible)) {
+          return false;
+        }
+      }
+
       if (dateFilter && t.travelDate !== dateFilter) return false;
       if (q) {
-        const hay = `${t.startingLocation} ${t.destination} ${t.notes} ${t.transportPreference}`.toLowerCase();
+        const hay = `${t.startingLocation} ${t.destination} ${t.notes} ${t.transportPreference} ${
+          t.companionRequirements ?? ''
+        }`.toLowerCase();
         if (!hay.includes(q)) return false;
       }
       return true;
@@ -64,26 +93,50 @@ export const TravelBuddyPage: React.FC = () => {
       }
       return a.travelDate.localeCompare(b.travelDate);
     });
-  }, [normalizedTrips, scope, dateFilter, sortBy, search, currentUser, travelJoinRequests]);
+  }, [
+    normalizedTrips,
+    scope,
+    genderFilter,
+    eligibilityFilter,
+    dateFilter,
+    sortBy,
+    search,
+    currentUser,
+    travelJoinRequests,
+  ]);
 
   const handleJoinSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!joinTarget) return;
+    const eligibility = evaluateTravelEligibility(joinTarget, currentUser);
+    if (!eligibility.eligible) {
+      setJoinError(eligibility.reasons[0] || 'You are ineligible for this travel request.');
+      return;
+    }
+
+    setJoinError(null);
+    setJoinSaving(true);
     const res = await requestToJoinTravel(
       joinTarget.id,
       joinSeats,
       joinMessage.trim() || 'Interested in sharing this route.'
     );
-    if (res.ok) {
-      setJoinTarget(null);
-      setJoinMessage('');
-      setJoinSeats(1);
+    setJoinSaving(false);
+    if (!res.ok) {
+      setJoinError(res.error || 'Failed to send join request.');
+      return;
     }
+    setJoinTarget(null);
+    setJoinMessage('');
+    setJoinSeats(1);
   };
 
   const inspectJoinRequests = inspectTarget
     ? travelJoinRequests.filter((j) => j.travelRequestId === inspectTarget.id)
     : [];
+  const inspectEligibility = inspectTarget
+    ? evaluateTravelEligibility(inspectTarget, currentUser)
+    : null;
 
   return (
     <div className="space-y-6">
@@ -91,8 +144,8 @@ export const TravelBuddyPage: React.FC = () => {
         <div>
           <h1 className="font-display text-2xl font-bold text-[#172554]">Travel Buddy</h1>
           <p className="mt-1 text-sm text-[#64748B]">
-            Coordinate safe trips to railway stations, airports, and hometowns. Personal contact
-            stays private until a companion request is accepted.
+            Coordinate safe trips to railway stations, airports, and hometowns. Filter by companion
+            preferences and check eligibility before requesting a seat.
           </p>
         </div>
 
@@ -106,64 +159,126 @@ export const TravelBuddyPage: React.FC = () => {
       </div>
 
       {/* Filters */}
-      <div className="flex flex-col gap-3 rounded-xl border border-slate-200 bg-white p-4 lg:flex-row lg:items-center lg:justify-between">
-        <div className="flex flex-wrap items-center gap-1 rounded-lg bg-slate-100 p-1">
-          {(
-            [
-              ['all', 'All Trips'],
-              ['mine', 'My Trips'],
-              ['joined', 'Requested / Joined'],
-            ] as const
-          ).map(([key, label]) => (
-            <button
-              key={key}
-              type="button"
-              onClick={() => setScope(key)}
-              className={`rounded-md px-3 py-1.5 text-xs font-semibold ${
-                scope === key ? 'bg-white text-[#172554] shadow-sm' : 'text-[#64748B]'
-              }`}
-            >
-              {label}
-            </button>
-          ))}
-        </div>
+      <div className="flex flex-col gap-3 rounded-xl border border-slate-200 bg-white p-4">
+        <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
+          <div className="flex flex-wrap items-center gap-1 rounded-lg bg-slate-100 p-1">
+            {(
+              [
+                ['all', 'All Trips'],
+                ['mine', 'My Trips'],
+                ['joined', 'Requested / Joined'],
+              ] as const
+            ).map(([key, label]) => (
+              <button
+                key={key}
+                type="button"
+                onClick={() => setScope(key)}
+                className={`rounded-md px-3 py-1.5 text-xs font-semibold ${
+                  scope === key ? 'bg-white text-[#172554] shadow-sm' : 'text-[#64748B]'
+                }`}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
 
-        <div className="flex flex-wrap items-center gap-3">
-          <input
-            type="date"
-            aria-label="Filter by travel date"
-            value={dateFilter}
-            onChange={(e) => setDateFilter(e.target.value)}
-            className="rounded-lg border border-slate-200 px-3 py-2 text-xs text-[#0F172A]"
-          />
-          <select
-            aria-label="Sort travel requests"
-            value={sortBy}
-            onChange={(e) => setSortBy(e.target.value as 'soonest' | 'newest' | 'seats')}
-            className="rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs font-medium text-[#0F172A]"
-          >
-            <option value="soonest">Soonest Trip</option>
-            <option value="newest">Newest Posted</option>
-            <option value="seats">Most Seats Available</option>
-          </select>
-          <div className="relative">
-            <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
+          <div className="flex flex-wrap items-center gap-2.5">
+            <select
+              aria-label="Filter by companion gender preference"
+              value={genderFilter}
+              onChange={(e) => setGenderFilter(e.target.value as 'all' | TravelGenderPreference)}
+              className="rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs font-medium text-[#0F172A]"
+            >
+              <option value="all">All Companion Filters</option>
+              {TRAVEL_GENDER_OPTIONS.map((opt) => (
+                <option key={opt.value} value={opt.value}>
+                  {opt.shortLabel}
+                </option>
+              ))}
+            </select>
+
+            <select
+              aria-label="Filter by trip eligibility"
+              value={eligibilityFilter}
+              onChange={(e) =>
+                setEligibilityFilter(e.target.value as 'all' | 'eligible' | 'ineligible')
+              }
+              className="rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs font-medium text-[#0F172A]"
+            >
+              <option value="all">All Eligibility</option>
+              <option value="eligible">Eligible for Me</option>
+              <option value="ineligible">Ineligible Only ({ineligibleCount})</option>
+            </select>
+
             <input
-              type="search"
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-              placeholder="Destination (Aluva, Airport...)"
-              className="rounded-lg border border-slate-200 py-2 pl-9 pr-3 text-sm focus:border-[#2563EB] focus:outline-none"
+              type="date"
+              aria-label="Filter by travel date"
+              value={dateFilter}
+              onChange={(e) => setDateFilter(e.target.value)}
+              className="rounded-lg border border-slate-200 px-3 py-2 text-xs text-[#0F172A]"
             />
+
+            <select
+              aria-label="Sort travel requests"
+              value={sortBy}
+              onChange={(e) => setSortBy(e.target.value as 'soonest' | 'newest' | 'seats')}
+              className="rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs font-medium text-[#0F172A]"
+            >
+              <option value="soonest">Soonest Trip</option>
+              <option value="newest">Newest Posted</option>
+              <option value="seats">Most Seats Available</option>
+            </select>
+
+            <div className="relative">
+              <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
+              <input
+                type="search"
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
+                placeholder="Destination, requirement..."
+                className="rounded-lg border border-slate-200 py-2 pl-9 pr-3 text-sm focus:border-[#2563EB] focus:outline-none"
+              />
+            </div>
           </div>
         </div>
+
+        {(ineligibleCount > 0 || !currentUser?.gender || currentUser.gender === 'prefer_not_to_say') && (
+          <div className="flex flex-wrap items-center justify-between gap-2 border-t border-slate-100 pt-3 text-xs text-[#64748B]">
+            <div className="flex items-center gap-2">
+              {ineligibleCount > 0 ? (
+                <>
+                  <AlertCircle className="h-4 w-4 shrink-0 text-[#DC2626]" />
+                  <span>
+                    <strong className="text-[#0F172A]">{ineligibleCount}</strong> travel request
+                    {ineligibleCount === 1 ? ' is' : 's are'} marked as{' '}
+                    <strong className="text-[#DC2626]">Ineligible</strong> based on trip companion
+                    filters.
+                  </span>
+                </>
+              ) : (
+                <>
+                  <ShieldCheck className="h-4 w-4 shrink-0 text-[#2563EB]" />
+                  <span>
+                    Set your gender in Profile so gender-specific Travel Buddy trips verify your
+                    eligibility automatically.
+                  </span>
+                </>
+              )}
+            </div>
+            {(!currentUser?.gender || currentUser.gender === 'prefer_not_to_say') && (
+              <Link to="/profile" className="font-semibold text-[#2563EB] hover:underline">
+                Set Gender in Profile
+              </Link>
+            )}
+          </div>
+        )}
       </div>
 
       {filtered.length === 0 ? (
         <EmptyState
           icon={<Car className="h-5 w-5" />}
           title="No matching travel requests"
-          description="Post your travel schedule so peers heading the same way can coordinate."
+          description="Adjust your filters or post your travel schedule so peers heading the same way can coordinate."
         />
       ) : (
         <div className="grid gap-5 md:grid-cols-2">
@@ -180,9 +295,14 @@ export const TravelBuddyPage: React.FC = () => {
                 key={trip.id}
                 trip={trip}
                 currentUserId={currentUser?.id}
+                currentUser={currentUser}
                 myJoinRequest={myJoin}
                 acceptedCount={acceptedCount}
-                onRequestJoin={setJoinTarget}
+                onRequestJoin={(selectedTrip) => {
+                  setJoinError(null);
+                  setJoinSeats(1);
+                  setJoinTarget(selectedTrip);
+                }}
                 onInspectTrip={setInspectTarget}
                 onFlagTrip={(id) => void flagTravelRequest(id)}
               />
@@ -209,12 +329,17 @@ export const TravelBuddyPage: React.FC = () => {
               </div>
               <button
                 type="button"
-                onClick={() => setJoinTarget(null)}
+                onClick={() => {
+                  setJoinError(null);
+                  setJoinTarget(null);
+                }}
                 className="rounded-lg p-1 text-slate-400 hover:bg-slate-100"
               >
                 <X className="h-5 w-5" />
               </button>
             </div>
+
+            {joinError && <ErrorBanner message={joinError} onDismiss={() => setJoinError(null)} />}
 
             <div>
               <label className="block text-xs font-semibold text-[#0F172A]">Seats Needed</label>
@@ -249,16 +374,20 @@ export const TravelBuddyPage: React.FC = () => {
             <div className="flex justify-end gap-2">
               <button
                 type="button"
-                onClick={() => setJoinTarget(null)}
+                onClick={() => {
+                  setJoinError(null);
+                  setJoinTarget(null);
+                }}
                 className="rounded-lg border border-slate-200 px-4 py-2 text-xs font-medium"
               >
                 Cancel
               </button>
               <button
                 type="submit"
-                className="rounded-lg bg-[#2563EB] px-4 py-2 text-xs font-semibold text-white hover:bg-blue-700"
+                disabled={joinSaving}
+                className="rounded-lg bg-[#2563EB] px-4 py-2 text-xs font-semibold text-white hover:bg-blue-700 disabled:opacity-60"
               >
-                Send Join Request
+                {joinSaving ? 'Sending...' : 'Send Join Request'}
               </button>
             </div>
           </form>
@@ -288,6 +417,39 @@ export const TravelBuddyPage: React.FC = () => {
             </div>
 
             <p className="text-sm text-[#64748B]">{inspectTarget.notes}</p>
+
+            <div className="rounded-xl border border-slate-200 bg-[#F8FAFC] p-3.5 text-xs space-y-1.5">
+              <p className="font-semibold text-[#172554]">Companion Requirements</p>
+              <p className="text-[#0F172A]">
+                <span className="font-medium">Gender Filter:</span>{' '}
+                {getTravelGenderLabel(inspectTarget.genderPreference, 'full')}
+              </p>
+              {inspectTarget.companionRequirements && (
+                <p className="text-[#0F172A]">
+                  <span className="font-medium">Specific Notes:</span>{' '}
+                  {inspectTarget.companionRequirements}
+                </p>
+              )}
+            </div>
+
+            {inspectEligibility && !inspectEligibility.isOwner && !inspectEligibility.eligible && (
+              <div className="rounded-xl border border-red-200 bg-red-50 p-3.5 text-xs text-[#991B1B] space-y-1">
+                <p className="font-semibold flex items-center gap-1.5">
+                  <AlertCircle className="h-4 w-4 shrink-0" />
+                  You are ineligible for this travel request
+                </p>
+                <p>{inspectEligibility.reasons.join(' · ')}</p>
+                {inspectEligibility.needsGenderProfile && (
+                  <Link
+                    to="/profile"
+                    onClick={() => setInspectTarget(null)}
+                    className="inline-block font-semibold text-[#2563EB] underline"
+                  >
+                    Update your gender in Profile
+                  </Link>
+                )}
+              </div>
+            )}
 
             <div className="rounded-xl bg-[#F8FAFC] p-3.5 text-xs text-[#0F172A]">
               <div className="flex items-center gap-2 font-semibold text-[#172554]">
@@ -394,10 +556,12 @@ export const TravelBuddyPage: React.FC = () => {
         confirmLabel="Cancel Trip"
         danger
         onCancel={() => setCancelId(null)}
-        onConfirm={() => {
-          if (cancelId) void cancelTravelRequest(cancelId);
+        onConfirm={async () => {
+          if (cancelId) {
+            const res = await cancelTravelRequest(cancelId);
+            if (res.ok) setInspectTarget(null);
+          }
           setCancelId(null);
-          setInspectTarget(null);
         }}
       />
 
@@ -408,10 +572,12 @@ export const TravelBuddyPage: React.FC = () => {
         confirmLabel="Delete Trip"
         danger
         onCancel={() => setDeleteId(null)}
-        onConfirm={() => {
-          if (deleteId) void deleteTravelRequest(deleteId);
+        onConfirm={async () => {
+          if (deleteId) {
+            const res = await deleteTravelRequest(deleteId);
+            if (res.ok) setInspectTarget(null);
+          }
           setDeleteId(null);
-          setInspectTarget(null);
         }}
       />
     </div>

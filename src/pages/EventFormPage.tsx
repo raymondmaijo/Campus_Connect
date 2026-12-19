@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
-import { ArrowLeft, Check, Trash2, Upload } from 'lucide-react';
+import { ArrowLeft, Trash2, Upload } from 'lucide-react';
+import { DomainSelector } from '../components/ui/DomainSelector';
 import { ErrorBanner } from '../components/ui/StateViews';
 import {
   ENGINEERING_DEPARTMENTS,
@@ -12,7 +13,7 @@ import {
 import { useApp } from '../context/AppContext';
 import { uploadCampusImage } from '../lib/supabase';
 import { EventCategory, TechnicalDomain } from '../types/campus';
-import { getSafeExternalUrl } from '../utils/recommendations';
+import { normalizeExternalUrlInput } from '../utils/recommendations';
 
 function toLocalInput(iso?: string): string {
   if (!iso) return '';
@@ -59,9 +60,6 @@ export const EventFormPage: React.FC = () => {
   const [externalRegistrationUrl, setExternalRegistrationUrl] = useState(
     existing?.externalRegistrationUrl ?? ''
   );
-  const [maxCapacity, setMaxCapacity] = useState<string>(
-    existing?.maxCapacity ? String(existing.maxCapacity) : ''
-  );
   const [bannerUrl, setBannerUrl] = useState(existing?.bannerUrl ?? '');
   const [bannerPreviewError, setBannerPreviewError] = useState(false);
   const [status, setStatus] = useState<'published' | 'draft'>(
@@ -71,10 +69,6 @@ export const EventFormPage: React.FC = () => {
   const [uploadSuccessMsg, setUploadSuccessMsg] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
-
-  const toggleDomain = (d: TechnicalDomain) => {
-    setDomains((prev) => (prev.includes(d) ? prev.filter((x) => x !== d) : [...prev, d]));
-  };
 
   const toggleDept = (dept: string) => {
     setTargetDepartments((prev) =>
@@ -126,16 +120,32 @@ export const EventFormPage: React.FC = () => {
       setError('Start time, end time, and registration deadline are required.');
       return;
     }
-    if (new Date(endAt).getTime() < new Date(startAt).getTime()) {
+
+    const startDate = new Date(startAt);
+    const endDate = new Date(endAt);
+    const deadlineDate = new Date(registrationDeadline);
+    if (
+      Number.isNaN(startDate.getTime()) ||
+      Number.isNaN(endDate.getTime()) ||
+      Number.isNaN(deadlineDate.getTime())
+    ) {
+      setError('Please enter valid dates for start time, end time, and registration deadline.');
+      return;
+    }
+    if (endDate.getTime() < startDate.getTime()) {
       setError('Event end time must be after start time.');
       return;
     }
     if (domains.length === 0) {
-      setError('Select at least one technical domain for smart student matching.');
+      setError('Select at least one domain for smart student matching.');
       return;
     }
-    if (externalRegistrationUrl.trim() && !getSafeExternalUrl(externalRegistrationUrl)) {
-      setError('External registration URL must begin with https:// or http://.');
+
+    const normalizedRegistrationUrl = externalRegistrationUrl.trim()
+      ? normalizeExternalUrlInput(externalRegistrationUrl)
+      : null;
+    if (externalRegistrationUrl.trim() && !normalizedRegistrationUrl) {
+      setError('Please enter a valid registration link (for example, https://forms.gle/...).');
       return;
     }
 
@@ -145,9 +155,9 @@ export const EventFormPage: React.FC = () => {
       eventType,
       domains,
       venue: venue.trim(),
-      startAt: new Date(startAt).toISOString(),
-      endAt: new Date(endAt).toISOString(),
-      registrationDeadline: new Date(registrationDeadline).toISOString(),
+      startAt: startDate.toISOString(),
+      endAt: endDate.toISOString(),
+      registrationDeadline: deadlineDate.toISOString(),
       bannerUrl: bannerUrl || undefined,
       targetDepartments,
       targetSemesters:
@@ -156,8 +166,7 @@ export const EventFormPage: React.FC = () => {
           : EVEN_SEMESTERS,
       eligibility:
         eligibility.trim() || 'Open to even-semester engineering students (S2, S4, S6, S8)',
-      externalRegistrationUrl: externalRegistrationUrl.trim() || undefined,
-      maxCapacity: maxCapacity ? Math.max(1, Number(maxCapacity)) : undefined,
+      externalRegistrationUrl: normalizedRegistrationUrl ?? undefined,
       status,
     };
 
@@ -285,31 +294,14 @@ export const EventFormPage: React.FC = () => {
           </div>
 
           {/* Domains */}
-          <div>
-            <span className="block text-sm font-medium text-[#0F172A]">
-              Event Focus Domains ({domains.length} selected)
-            </span>
-            <div className="mt-2 grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
-              {ORGANIZER_FOCUS_DOMAINS.map((dom) => {
-                const active = domains.includes(dom);
-                return (
-                  <button
-                    key={dom}
-                    type="button"
-                    onClick={() => toggleDomain(dom)}
-                    className={`flex items-center justify-between rounded-lg border px-3 py-2 text-left text-xs font-medium ${
-                      active
-                        ? 'border-[#2563EB] bg-[#2563EB]/10 text-[#172554]'
-                        : 'border-slate-200 text-[#64748B]'
-                    }`}
-                  >
-                    <span className="pr-2">{dom}</span>
-                    {active && <Check className="h-3.5 w-3.5 shrink-0 text-[#2563EB]" />}
-                  </button>
-                );
-              })}
-            </div>
-          </div>
+          <DomainSelector
+            title="Event Focus Domains"
+            sections={[{ domains: ORGANIZER_FOCUS_DOMAINS }]}
+            selectedDomains={domains}
+            onChange={setDomains}
+            inputId="event-other-domain"
+            otherPlaceholder="Enter custom domain & click + (e.g., Cloud Computing, Photography)"
+          />
 
           {/* Target Departments & Semesters */}
           <div className="grid gap-6 sm:grid-cols-2">
@@ -371,29 +363,16 @@ export const EventFormPage: React.FC = () => {
                 />
               </div>
 
-              <div className="grid grid-cols-2 gap-3">
-                <div>
-                  <label className="block text-sm font-medium text-[#0F172A]">Max Capacity</label>
-                  <input
-                    type="number"
-                    min={1}
-                    value={maxCapacity}
-                    onChange={(e) => setMaxCapacity(e.target.value)}
-                    placeholder="Optional"
-                    className="mt-1.5 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
-                  />
-                </div>
-                <div>
-                  <label className="block text-sm font-medium text-[#0F172A]">Status</label>
-                  <select
-                    value={status}
-                    onChange={(e) => setStatus(e.target.value as 'published' | 'draft')}
-                    className="mt-1.5 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm"
-                  >
-                    <option value="published">Published</option>
-                    <option value="draft">Draft</option>
-                  </select>
-                </div>
+              <div>
+                <label className="block text-sm font-medium text-[#0F172A]">Status</label>
+                <select
+                  value={status}
+                  onChange={(e) => setStatus(e.target.value as 'published' | 'draft')}
+                  className="mt-1.5 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm"
+                >
+                  <option value="published">Published</option>
+                  <option value="draft">Draft</option>
+                </select>
               </div>
             </div>
           </div>
@@ -401,15 +380,19 @@ export const EventFormPage: React.FC = () => {
           <div className="grid gap-4 sm:grid-cols-2">
             <div>
               <label className="block text-sm font-medium text-[#0F172A]">
-                External Registration URL (optional)
+                Registration Link (URL)
               </label>
               <input
-                type="url"
+                type="text"
+                inputMode="url"
                 value={externalRegistrationUrl}
                 onChange={(e) => setExternalRegistrationUrl(e.target.value)}
-                placeholder="https://..."
+                placeholder="https://forms.gle/... or campusconnect.edu/events/..."
                 className="mt-1.5 w-full rounded-lg border border-slate-300 px-3.5 py-2 text-sm"
               />
+              <p className="mt-1 text-[11px] text-[#64748B]">
+                Students open this link to register; clicks are counted automatically.
+              </p>
             </div>
 
             <div>

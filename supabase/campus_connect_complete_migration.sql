@@ -79,6 +79,7 @@ create table if not exists public.profiles (
   onboarding_completed boolean not null default false,
   department text not null default '',
   semester integer check (semester is null or (semester >= 1 and semester <= 8)),
+  gender text check (gender is null or gender in ('female', 'male', 'non_binary', 'prefer_not_to_say')),
   avatar_url text,
   bio text not null default '',
   technical_domains text[] not null default '{}',
@@ -106,6 +107,7 @@ create table if not exists public.profiles (
 
 -- Idempotent additive columns for existing Supabase databases
 alter table public.profiles
+  add column if not exists gender text,
   add column if not exists organizer_type text,
   add column if not exists designation text not null default '',
   add column if not exists faculty_advisor_email text,
@@ -114,79 +116,6 @@ alter table public.profiles
   add column if not exists typical_event_formats text[] not null default '{}',
   add column if not exists target_audience text[] not null default '{}',
   add column if not exists website_url text;
-
--- If migrating an existing profiles table, ensure strict regex, domain & organizer field integrity
-do $$
-begin
-  if not exists (
-    select 1 from pg_constraint
-    where conname = 'chk_profiles_strict_rajagiri_email'
-      and conrelid = 'public.profiles'::regclass
-  ) then
-    alter table public.profiles
-      add constraint chk_profiles_strict_rajagiri_email
-      check (lower(trim(email)) ~ '^[a-z0-9._%+\-]+@(rajagiri\.edu\.in|rajagiritech\.edu\.in)$')
-      not valid;
-  end if;
-
-  if not exists (
-    select 1 from pg_constraint
-    where conname = 'chk_profiles_organizer_type'
-      and conrelid = 'public.profiles'::regclass
-  ) then
-    alter table public.profiles
-      add constraint chk_profiles_organizer_type
-      check (
-        organizer_type is null
-        or organizer_type in (
-          'faculty_coordinator',
-          'student_club',
-          'department_association',
-          'campus_cell'
-        )
-      );
-  end if;
-
-  if not exists (
-    select 1 from pg_constraint
-    where conname = 'chk_profiles_faculty_advisor_email'
-      and conrelid = 'public.profiles'::regclass
-  ) then
-    alter table public.profiles
-      add constraint chk_profiles_faculty_advisor_email
-      check (
-        faculty_advisor_email is null
-        or lower(trim(faculty_advisor_email)) ~ '^[a-z0-9._%+\-]+@rajagiritech\.edu\.in$'
-      );
-  end if;
-
-  if not exists (
-    select 1 from pg_constraint
-    where conname = 'chk_profiles_official_contact_email'
-      and conrelid = 'public.profiles'::regclass
-  ) then
-    alter table public.profiles
-      add constraint chk_profiles_official_contact_email
-      check (
-        official_contact_email is null
-        or lower(trim(official_contact_email)) ~ '^[a-z0-9._%+\-]+@[a-z0-9.\-]+\.[a-z]{2,}$'
-      );
-  end if;
-
-  if not exists (
-    select 1 from pg_constraint
-    where conname = 'chk_profiles_website_url'
-      and conrelid = 'public.profiles'::regclass
-  ) then
-    alter table public.profiles
-      add constraint chk_profiles_website_url
-      check (
-        website_url is null
-        or website_url ~* '^https?://'
-      );
-  end if;
-end;
-$$;
 
 create index if not exists idx_profiles_role on public.profiles(role);
 create index if not exists idx_profiles_department on public.profiles(department);
@@ -199,19 +128,6 @@ create table if not exists private.profile_contacts (
   phone_private text,
   updated_at timestamptz not null default timezone('utc', now())
 );
-
--- Migrate any pre-existing plaintext phone numbers out of public.profiles into private.profile_contacts
-insert into private.profile_contacts (profile_id, phone_private, updated_at)
-select id, phone_private, timezone('utc', now())
-from public.profiles
-where phone_private is not null and btrim(phone_private) <> ''
-on conflict (profile_id) do update
-  set phone_private = excluded.phone_private,
-      updated_at = excluded.updated_at;
-
-update public.profiles
-set phone_private = null
-where phone_private is not null;
 
 -- Non-recursive role & immutability helpers (SECURITY DEFINER + pinned search_path)
 create or replace function public.is_admin(user_uuid uuid)
@@ -298,6 +214,7 @@ begin
   new.designation := btrim(coalesce(new.designation, ''));
   new.office_location := btrim(coalesce(new.office_location, ''));
   new.organizer_type := nullif(btrim(coalesce(new.organizer_type, '')), '');
+  new.gender := nullif(lower(btrim(coalesce(new.gender, ''))), '');
 
   if not public.is_valid_rajagiri_email(new.email) then
     raise exception 'Only @rajagiri.edu.in (students) and @rajagiritech.edu.in (faculty and event clubs) email addresses are permitted.';
@@ -418,6 +335,137 @@ drop trigger if exists trg_profiles_sync_private_contact on public.profiles;
 create trigger trg_profiles_sync_private_contact
   after insert or update on public.profiles
   for each row execute function public.sync_profile_private_contact();
+
+-- Migrate any pre-existing plaintext phone numbers out of public.profiles into private.profile_contacts
+insert into private.profile_contacts (profile_id, phone_private, updated_at)
+select id, phone_private, timezone('utc', now())
+from public.profiles
+where phone_private is not null and btrim(phone_private) <> ''
+on conflict (profile_id) do update
+  set phone_private = excluded.phone_private,
+      updated_at = excluded.updated_at;
+
+-- Normalize legacy profile blanks/URLs, scrub plaintext phone_private, and repair @rajagiritech.edu.in roles
+update public.profiles
+set
+  phone_private = null,
+  gender = case
+    when nullif(lower(btrim(gender)), '') in ('female', 'male', 'non_binary', 'prefer_not_to_say')
+      then lower(btrim(gender))
+    else null
+  end,
+  organizer_type = nullif(btrim(organizer_type), ''),
+  faculty_advisor_email = nullif(lower(trim(faculty_advisor_email)), ''),
+  official_contact_email = nullif(lower(trim(official_contact_email)), ''),
+  website_url = case
+    when nullif(btrim(website_url), '') is null then null
+    when btrim(website_url) ~* '^https?://' then btrim(website_url)
+    else 'https://' || btrim(website_url)
+  end,
+  role = case
+    when lower(split_part(email, '@', 2)) = 'rajagiritech.edu.in' and role <> 'admin' then 'organizer'
+    else role
+  end,
+  organizer_approved = case
+    when lower(split_part(email, '@', 2)) = 'rajagiritech.edu.in' then true
+    else organizer_approved
+  end
+where phone_private is not null
+   or (gender is not null and gender not in ('female', 'male', 'non_binary', 'prefer_not_to_say'))
+   or organizer_type = ''
+   or faculty_advisor_email = ''
+   or official_contact_email = ''
+   or (website_url is not null and website_url !~* '^https?://')
+   or (
+     lower(split_part(email, '@', 2)) = 'rajagiritech.edu.in'
+     and ((role <> 'organizer' and role <> 'admin') or organizer_approved <> true)
+   );
+
+-- If migrating an existing profiles table, ensure strict regex, domain & organizer field integrity
+do $$
+begin
+  if not exists (
+    select 1 from pg_constraint
+    where conname = 'chk_profiles_strict_rajagiri_email'
+      and conrelid = 'public.profiles'::regclass
+  ) then
+    alter table public.profiles
+      add constraint chk_profiles_strict_rajagiri_email
+      check (lower(trim(email)) ~ '^[a-z0-9._%+\-]+@(rajagiri\.edu\.in|rajagiritech\.edu\.in)$')
+      not valid;
+  end if;
+
+  if not exists (
+    select 1 from pg_constraint
+    where conname = 'chk_profiles_organizer_type'
+      and conrelid = 'public.profiles'::regclass
+  ) then
+    alter table public.profiles
+      add constraint chk_profiles_organizer_type
+      check (
+        organizer_type is null
+        or organizer_type in (
+          'faculty_coordinator',
+          'student_club',
+          'department_association',
+          'campus_cell'
+        )
+      );
+  end if;
+
+  if not exists (
+    select 1 from pg_constraint
+    where conname = 'chk_profiles_faculty_advisor_email'
+      and conrelid = 'public.profiles'::regclass
+  ) then
+    alter table public.profiles
+      add constraint chk_profiles_faculty_advisor_email
+      check (
+        faculty_advisor_email is null
+        or lower(trim(faculty_advisor_email)) ~ '^[a-z0-9._%+\-]+@rajagiritech\.edu\.in$'
+      );
+  end if;
+
+  if not exists (
+    select 1 from pg_constraint
+    where conname = 'chk_profiles_official_contact_email'
+      and conrelid = 'public.profiles'::regclass
+  ) then
+    alter table public.profiles
+      add constraint chk_profiles_official_contact_email
+      check (
+        official_contact_email is null
+        or lower(trim(official_contact_email)) ~ '^[a-z0-9._%+\-]+@[a-z0-9.\-]+\.[a-z]{2,}$'
+      );
+  end if;
+
+  if not exists (
+    select 1 from pg_constraint
+    where conname = 'chk_profiles_website_url'
+      and conrelid = 'public.profiles'::regclass
+  ) then
+    alter table public.profiles
+      add constraint chk_profiles_website_url
+      check (
+        website_url is null
+        or website_url ~* '^https?://'
+      );
+  end if;
+
+  if not exists (
+    select 1 from pg_constraint
+    where conname = 'chk_profiles_gender'
+      and conrelid = 'public.profiles'::regclass
+  ) then
+    alter table public.profiles
+      add constraint chk_profiles_gender
+      check (
+        gender is null
+        or gender in ('female', 'male', 'non_binary', 'prefer_not_to_say')
+      );
+  end if;
+end;
+$$;
 
 -- Safe self-service RPCs for a user's own private phone number
 create or replace function public.get_my_private_phone()
@@ -606,11 +654,36 @@ create table if not exists public.events (
   eligibility text not null default 'Open to all engineering students',
   external_registration_url text,
   max_capacity integer check (max_capacity is null or max_capacity > 0),
+  registration_link_clicks integer not null default 0 check (registration_link_clicks >= 0),
   status text not null default 'published' check (status in ('draft', 'published', 'cancelled', 'completed')),
   created_at timestamptz not null default timezone('utc', now()),
   updated_at timestamptz not null default timezone('utc', now()),
   constraint chk_event_dates check (end_at >= start_at)
 );
+
+-- Idempotent additive columns & constraints when migrating an existing events table
+alter table public.events
+  add column if not exists banner_url text,
+  add column if not exists target_departments text[] not null default '{}',
+  add column if not exists target_semesters integer[] not null default '{}',
+  add column if not exists eligibility text not null default 'Open to all engineering students',
+  add column if not exists external_registration_url text,
+  add column if not exists max_capacity integer,
+  add column if not exists registration_link_clicks integer not null default 0;
+
+do $$
+begin
+  if not exists (
+    select 1 from pg_constraint
+    where conname = 'chk_events_registration_link_clicks'
+      and conrelid = 'public.events'::regclass
+  ) then
+    alter table public.events
+      add constraint chk_events_registration_link_clicks
+      check (registration_link_clicks >= 0);
+  end if;
+end;
+$$;
 
 create index if not exists idx_events_organizer on public.events(organizer_id);
 create index if not exists idx_events_status_start on public.events(status, start_at);
@@ -641,6 +714,36 @@ drop trigger if exists trg_events_guard_ownership on public.events;
 create trigger trg_events_guard_ownership
   before update on public.events
   for each row execute function public.guard_event_ownership();
+
+create or replace function public.increment_event_link_click(target_event_id uuid)
+returns integer
+language plpgsql
+security definer
+set search_path = public, pg_temp
+as $$
+declare
+  next_count integer;
+begin
+  if auth.uid() is null then
+    raise exception 'Authentication required.';
+  end if;
+
+  update public.events
+  set registration_link_clicks = registration_link_clicks + 1
+  where id = target_event_id
+    and status = 'published'
+  returning registration_link_clicks into next_count;
+
+  if next_count is null then
+    raise exception 'Published event not found.';
+  end if;
+
+  return next_count;
+end;
+$$;
+
+revoke all on function public.increment_event_link_click(uuid) from public;
+grant execute on function public.increment_event_link_click(uuid) to authenticated;
 
 create table if not exists public.event_domains (
   id uuid primary key default gen_random_uuid(),
@@ -933,15 +1036,44 @@ create table if not exists public.marketplace_listings (
     )
   ),
   condition text not null check (condition in ('New', 'Like New', 'Good', 'Fair')),
-  listing_type text not null check (listing_type in ('sell', 'exchange', 'free')),
+  listing_type text not null check (listing_type in ('sell', 'free')),
   price numeric(10, 2) not null default 0 check (price >= 0),
-  exchange_for text,
   image_urls text[] not null default '{}',
   status text not null default 'available' check (status in ('available', 'reserved', 'sold')),
   organizer_rules_acknowledged boolean not null default false,
   created_at timestamptz not null default timezone('utc', now()),
   updated_at timestamptz not null default timezone('utc', now())
 );
+
+-- Idempotent migration: remove legacy 'exchange' listing type and exchange_for column
+update public.marketplace_listings
+set
+  listing_type = 'sell',
+  price = case when price <= 0 then 100 else price end
+where listing_type = 'exchange';
+
+do $$
+declare
+  con_name text;
+begin
+  for con_name in
+    select c.conname
+    from pg_constraint c
+    where c.conrelid = 'public.marketplace_listings'::regclass
+      and c.contype = 'c'
+      and pg_get_constraintdef(c.oid) ilike '%listing_type%'
+  loop
+    execute format('alter table public.marketplace_listings drop constraint if exists %I', con_name);
+  end loop;
+
+  alter table public.marketplace_listings
+    add constraint chk_marketplace_listing_type
+    check (listing_type in ('sell', 'free'));
+end;
+$$;
+
+alter table public.marketplace_listings
+  drop column if exists exchange_for;
 
 create index if not exists idx_marketplace_category_status on public.marketplace_listings(category, status);
 create index if not exists idx_marketplace_created on public.marketplace_listings(created_at desc);
@@ -975,12 +1107,39 @@ create table if not exists public.marketplace_inquiries (
   id uuid primary key default gen_random_uuid(),
   listing_id uuid not null references public.marketplace_listings(id) on delete cascade,
   buyer_id uuid not null references public.profiles(id) on delete cascade,
-  inquiry_type text not null check (inquiry_type in ('buy', 'exchange', 'claim')),
+  inquiry_type text not null check (inquiry_type in ('buy', 'claim')),
   message text not null check (length(btrim(message)) >= 1),
-  offered_item text,
   status text not null default 'pending' check (status in ('pending', 'accepted', 'declined')),
   created_at timestamptz not null default timezone('utc', now())
 );
+
+-- Idempotent migration: remove legacy 'exchange' inquiry type and offered_item column
+update public.marketplace_inquiries
+set inquiry_type = 'buy'
+where inquiry_type = 'exchange';
+
+do $$
+declare
+  con_name text;
+begin
+  for con_name in
+    select c.conname
+    from pg_constraint c
+    where c.conrelid = 'public.marketplace_inquiries'::regclass
+      and c.contype = 'c'
+      and pg_get_constraintdef(c.oid) ilike '%inquiry_type%'
+  loop
+    execute format('alter table public.marketplace_inquiries drop constraint if exists %I', con_name);
+  end loop;
+
+  alter table public.marketplace_inquiries
+    add constraint chk_marketplace_inquiry_type
+    check (inquiry_type in ('buy', 'claim'));
+end;
+$$;
+
+alter table public.marketplace_inquiries
+  drop column if exists offered_item;
 
 create index if not exists idx_marketplace_inquiries_listing on public.marketplace_inquiries(listing_id);
 
@@ -1030,7 +1189,6 @@ begin
     or new.buyer_id <> old.buyer_id
     or new.inquiry_type <> old.inquiry_type
     or new.message <> old.message
-    or coalesce(new.offered_item, '') <> coalesce(old.offered_item, '')
     or new.created_at <> old.created_at
   then
     raise exception 'Inquiry content and buyer identity cannot be modified.';
@@ -1057,12 +1215,46 @@ create table if not exists public.travel_requests (
   approximate_time text not null,
   transport_preference text not null,
   available_seats integer not null default 1 check (available_seats >= 0 and available_seats <= 10),
+  gender_preference text not null default 'any' check (gender_preference in ('any', 'female_only', 'male_only')),
+  companion_requirements text not null default '',
   notes text not null default '',
   status text not null default 'open' check (status in ('open', 'full', 'completed', 'cancelled', 'expired')),
   flagged_count integer not null default 0 check (flagged_count >= 0),
   created_at timestamptz not null default timezone('utc', now()),
   updated_at timestamptz not null default timezone('utc', now())
 );
+
+-- Idempotent additive/cleanup columns & constraints for existing travel_requests tables
+alter table public.travel_requests
+  add column if not exists gender_preference text not null default 'any',
+  add column if not exists companion_requirements text not null default '';
+
+alter table public.travel_requests
+  drop column if exists department_requirement;
+
+update public.travel_requests
+set
+  gender_preference = case
+    when gender_preference in ('any', 'female_only', 'male_only') then gender_preference
+    else 'any'
+  end,
+  companion_requirements = coalesce(btrim(companion_requirements), '')
+where gender_preference not in ('any', 'female_only', 'male_only')
+   or companion_requirements is null;
+
+do $$
+begin
+  if not exists (
+    select 1 from pg_constraint
+    where conname = 'chk_travel_requests_gender_preference'
+      and conrelid = 'public.travel_requests'::regclass
+  ) then
+    alter table public.travel_requests
+      add constraint chk_travel_requests_gender_preference
+      check (gender_preference in ('any', 'female_only', 'male_only'));
+  end if;
+end;
+$$;
 
 create index if not exists idx_travel_requests_date_dest on public.travel_requests(travel_date, destination);
 create index if not exists idx_travel_requests_status on public.travel_requests(status);
@@ -1082,6 +1274,9 @@ as $$
 declare
   allow_flag_update boolean;
 begin
+  new.gender_preference := coalesce(nullif(lower(btrim(coalesce(new.gender_preference, ''))), ''), 'any');
+  new.companion_requirements := btrim(coalesce(new.companion_requirements, ''));
+
   if public.is_trusted_db_context() or public.is_admin(auth.uid()) then
     return new;
   end if;
@@ -1142,13 +1337,14 @@ set search_path = public, pg_temp
 as $$
 declare
   trip record;
+  requester_prof record;
   next_seats integer;
 begin
   if public.is_trusted_db_context() then
     return new;
   end if;
 
-  select id, creator_id, status, available_seats
+  select id, creator_id, status, available_seats, gender_preference
   into trip
   from public.travel_requests
   where id = new.travel_request_id
@@ -1174,6 +1370,24 @@ begin
     if new.status <> 'pending' then
       raise exception 'New travel join requests must start with pending status.';
     end if;
+
+    select gender
+    into requester_prof
+    from public.profiles
+    where id = new.requester_id;
+
+    if trip.gender_preference = 'female_only'
+      and coalesce(requester_prof.gender, '') <> 'female'
+    then
+      raise exception 'This trip is restricted to female companions only. Set your gender in Profile to verify eligibility.';
+    end if;
+
+    if trip.gender_preference = 'male_only'
+      and coalesce(requester_prof.gender, '') <> 'male'
+    then
+      raise exception 'This trip is restricted to male companions only. Set your gender in Profile to verify eligibility.';
+    end if;
+
     return new;
   end if;
 
@@ -1582,14 +1796,26 @@ begin
 
   if found and rep.reporter_id <> new.sender_id then
     select full_name into sender_name from public.profiles where id = new.sender_id;
-    insert into public.notifications (user_id, title, body, category, link_path)
-    values (
-      rep.reporter_id,
-      'New Lost & Found Message: ' || rep.item_name,
-      coalesce(sender_name, 'A student') || ' sent a protected handover message.',
-      'lost_found',
-      '/lost-found'
-    );
+    if new.message like '[FOUND_IT_CONFIRMED]%' then
+      insert into public.notifications (user_id, title, body, category, link_path)
+      values (
+        rep.reporter_id,
+        'Item Found Confirmation: ' || rep.item_name,
+        coalesce(sender_name, 'A student') || ' confirmed finding your item. ' ||
+          replace(btrim(substring(new.message from length('[FOUND_IT_CONFIRMED]') + 1)), E'\n', ' · '),
+        'lost_found',
+        '/lost-found'
+      );
+    else
+      insert into public.notifications (user_id, title, body, category, link_path)
+      values (
+        rep.reporter_id,
+        'New Lost & Found Message: ' || rep.item_name,
+        coalesce(sender_name, 'A student') || ' sent a protected handover message.',
+        'lost_found',
+        '/lost-found'
+      );
+    end if;
   end if;
 
   return new;
@@ -2222,6 +2448,7 @@ grant execute on function public.flag_travel_request(uuid) to authenticated, ser
 grant execute on function public.get_my_private_phone() to authenticated, service_role;
 grant execute on function public.set_my_private_phone(text) to authenticated, service_role;
 grant execute on function public.get_accepted_travel_buddy_contact(uuid) to authenticated, service_role;
+grant execute on function public.increment_event_link_click(uuid) to authenticated, service_role;
 
 -- ----------------------------------------------------------------------------
 -- 13. STORAGE BUCKET & HARDENED OBJECT POLICIES (`campus-media`)

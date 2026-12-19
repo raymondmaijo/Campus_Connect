@@ -18,13 +18,12 @@ export const MarketplacePage: React.FC = () => {
   } = useApp();
 
   const [category, setCategory] = useState('all');
-  const [listingType, setListingType] = useState<'all' | 'sell' | 'exchange' | 'free'>('all');
+  const [listingType, setListingType] = useState<'all' | 'sell' | 'free'>('all');
   const [sortBy, setSortBy] = useState<'newest' | 'price-asc' | 'price-desc'>('newest');
   const [search, setSearch] = useState('');
   const [selected, setSelected] = useState<MarketplaceListing | null>(null);
   const [deleteTargetId, setDeleteTargetId] = useState<string | null>(null);
   const [inquiryMessage, setInquiryMessage] = useState('');
-  const [offeredItem, setOfferedItem] = useState('');
 
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase();
@@ -48,21 +47,14 @@ export const MarketplacePage: React.FC = () => {
   const handleInquiry = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!selected || !inquiryMessage.trim()) return;
-    const inquiryType =
-      selected.listingType === 'free'
-        ? 'claim'
-        : selected.listingType === 'exchange'
-        ? 'exchange'
-        : 'buy';
+    const inquiryType = selected.listingType === 'free' ? 'claim' : 'buy';
     const res = await createMarketplaceInquiry({
       listingId: selected.id,
       inquiryType,
       message: inquiryMessage.trim(),
-      offeredItem: offeredItem.trim() || undefined,
     });
     if (res.ok) {
       setInquiryMessage('');
-      setOfferedItem('');
     }
   };
 
@@ -76,7 +68,7 @@ export const MarketplacePage: React.FC = () => {
         <div>
           <h1 className="font-display text-2xl font-bold text-[#172554]">Student Marketplace</h1>
           <p className="mt-1 text-sm text-[#64748B]">
-            Buy, sell, exchange, or give away textbooks, calculators, lab gear, and equipment on campus.
+            Buy, sell, or give away textbooks, calculators, lab gear, and equipment on campus.
           </p>
         </div>
 
@@ -92,7 +84,7 @@ export const MarketplacePage: React.FC = () => {
       {/* Filters */}
       <div className="flex flex-col gap-3 rounded-xl border border-slate-200 bg-white p-4 lg:flex-row lg:items-center lg:justify-between">
         <div className="flex flex-wrap items-center gap-1 rounded-lg bg-slate-100 p-1">
-          {(['all', 'sell', 'exchange', 'free'] as const).map((t) => (
+          {(['all', 'sell', 'free'] as const).map((t) => (
             <button
               key={t}
               type="button"
@@ -207,12 +199,6 @@ export const MarketplacePage: React.FC = () => {
 
             <p className="mt-4 text-sm leading-relaxed text-[#64748B]">{selected.description}</p>
 
-            {selected.exchangeFor && (
-              <p className="mt-3 rounded-lg bg-[#F8FAFC] p-3 text-xs text-[#0F172A]">
-                <strong>Preferred exchange:</strong> {selected.exchangeFor}
-              </p>
-            )}
-
             {selected.category === 'Event Tickets' && (
               <p className="mt-3 rounded-lg border border-amber-200 bg-amber-50 p-3 text-xs text-amber-900">
                 Event ticket transfers must strictly comply with the event organizer&apos;s transfer
@@ -230,8 +216,6 @@ export const MarketplacePage: React.FC = () => {
               <span className="font-mono text-lg font-bold text-[#172554] tabular-nums">
                 {selected.listingType === 'free'
                   ? 'Free'
-                  : selected.listingType === 'exchange'
-                  ? 'Exchange'
                   : `₹${selected.price.toLocaleString('en-IN')}`}
               </span>
             </div>
@@ -244,9 +228,9 @@ export const MarketplacePage: React.FC = () => {
                     <button
                       key={st}
                       type="button"
-                      onClick={() => {
-                        void updateMarketplaceStatus(selected.id, st);
-                        setSelected({ ...selected, status: st });
+                      onClick={async () => {
+                        const res = await updateMarketplaceStatus(selected.id, st);
+                        if (res.ok) setSelected({ ...selected, status: st });
                       }}
                       className={`rounded-lg px-3 py-1.5 text-xs font-semibold capitalize ${
                         selected.status === st
@@ -274,9 +258,6 @@ export const MarketplacePage: React.FC = () => {
                     {selectedInquiries.map((inq) => (
                       <div key={inq.id} className="rounded-lg bg-[#F8FAFC] p-3 text-xs">
                         <p className="font-semibold text-[#0F172A]">{inq.buyerName}</p>
-                        {inq.offeredItem && (
-                          <p className="text-[#2563EB]">Offered: {inq.offeredItem}</p>
-                        )}
                         <p className="mt-1 text-[#64748B]">{inq.message}</p>
                       </div>
                     ))}
@@ -286,21 +267,8 @@ export const MarketplacePage: React.FC = () => {
             ) : (
               <form onSubmit={handleInquiry} className="mt-5 space-y-3 border-t border-slate-200 pt-4">
                 <p className="text-xs font-semibold text-[#172554]">
-                  {selected.listingType === 'exchange'
-                    ? 'Propose an Exchange'
-                    : selected.listingType === 'free'
-                    ? 'Request Free Item'
-                    : 'Contact Seller'}
+                  {selected.listingType === 'free' ? 'Request Free Item' : 'Contact Seller'}
                 </p>
-                {selected.listingType === 'exchange' && (
-                  <input
-                    type="text"
-                    value={offeredItem}
-                    onChange={(e) => setOfferedItem(e.target.value)}
-                    placeholder="What item are you offering in exchange?"
-                    className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
-                  />
-                )}
                 <textarea
                   rows={2}
                   value={inquiryMessage}
@@ -328,10 +296,10 @@ export const MarketplacePage: React.FC = () => {
         confirmLabel="Delete Listing"
         danger
         onCancel={() => setDeleteTargetId(null)}
-        onConfirm={() => {
+        onConfirm={async () => {
           if (deleteTargetId) {
-            void deleteMarketplaceListing(deleteTargetId);
-            setSelected(null);
+            const res = await deleteMarketplaceListing(deleteTargetId);
+            if (res.ok) setSelected(null);
           }
           setDeleteTargetId(null);
         }}

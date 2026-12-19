@@ -15,9 +15,8 @@ export const CreateMarketplacePage: React.FC = () => {
   const [description, setDescription] = useState('');
   const [category, setCategory] = useState<MarketplaceCategory>('Textbooks');
   const [condition, setCondition] = useState<'New' | 'Like New' | 'Good' | 'Fair'>('Good');
-  const [listingType, setListingType] = useState<'sell' | 'exchange' | 'free'>('sell');
+  const [listingType, setListingType] = useState<'sell' | 'free'>('sell');
   const [price, setPrice] = useState('350');
-  const [exchangeFor, setExchangeFor] = useState('');
   const [imageUrls, setImageUrls] = useState<string[]>([]);
   const [ticketRulesAck, setTicketRulesAck] = useState(false);
   const [uploading, setUploading] = useState(false);
@@ -56,12 +55,12 @@ export const CreateMarketplacePage: React.FC = () => {
       setError('Please enter a clear product name and description.');
       return;
     }
-    if (listingType === 'sell' && (Number.isNaN(Number(price)) || Number(price) <= 0)) {
-      setError('Please enter a valid positive price for Sell listings.');
-      return;
-    }
-    if (listingType === 'exchange' && !exchangeFor.trim()) {
-      setError('Specify what item you are looking to exchange for.');
+    const numericPrice = Number(price);
+    if (
+      listingType === 'sell' &&
+      (!Number.isFinite(numericPrice) || numericPrice <= 0 || numericPrice > 99999999)
+    ) {
+      setError('Please enter a valid positive price (up to ₹9,99,99,999) for Sell listings.');
       return;
     }
     if (category === 'Event Tickets' && !ticketRulesAck) {
@@ -76,8 +75,7 @@ export const CreateMarketplacePage: React.FC = () => {
       category,
       condition,
       listingType,
-      price: listingType === 'sell' ? Number(price) : 0,
-      exchangeFor: listingType === 'exchange' ? exchangeFor.trim() : undefined,
+      price: listingType === 'sell' ? Math.round(numericPrice * 100) / 100 : 0,
       imageUrls,
       organizerRulesAcknowledged: category === 'Event Tickets' ? ticketRulesAck : false,
     });
@@ -107,7 +105,7 @@ export const CreateMarketplacePage: React.FC = () => {
           Create Marketplace Listing
         </h1>
         <p className="mt-1 text-sm text-[#64748B]">
-          List textbooks, calculators, lab coats, or hardware kits to sell, exchange, or give free.
+          List textbooks, calculators, lab coats, or hardware kits to sell or give free.
         </p>
 
         {error && (
@@ -117,8 +115,8 @@ export const CreateMarketplacePage: React.FC = () => {
         )}
 
         <form onSubmit={handleSubmit} className="mt-6 space-y-5">
-          <div className="grid grid-cols-3 gap-2.5">
-            {(['sell', 'exchange', 'free'] as const).map((t) => (
+          <div className="grid grid-cols-2 gap-2.5">
+            {(['sell', 'free'] as const).map((t) => (
               <button
                 key={t}
                 type="button"
@@ -187,21 +185,6 @@ export const CreateMarketplacePage: React.FC = () => {
                 min={1}
                 value={price}
                 onChange={(e) => setPrice(e.target.value)}
-                className="mt-1.5 w-full rounded-lg border border-slate-300 px-3.5 py-2.5 text-sm"
-              />
-            </div>
-          )}
-
-          {listingType === 'exchange' && (
-            <div>
-              <label className="block text-sm font-medium text-[#0F172A]">
-                What would you like in exchange?
-              </label>
-              <input
-                type="text"
-                value={exchangeFor}
-                onChange={(e) => setExchangeFor(e.target.value)}
-                placeholder="e.g., Arduino Mega or Sem 5 Algorithms textbook"
                 className="mt-1.5 w-full rounded-lg border border-slate-300 px-3.5 py-2.5 text-sm"
               />
             </div>

@@ -1,29 +1,38 @@
 import React, { useState } from 'react';
 import { Link } from 'react-router-dom';
-import { Bookmark, CalendarDays, MapPin, ShieldCheck, Sparkles, Users } from 'lucide-react';
+import {
+  Bookmark,
+  CalendarDays,
+  ExternalLink,
+  MapPin,
+  MousePointerClick,
+  ShieldCheck,
+  Sparkles,
+} from 'lucide-react';
 import { getOrganizerTypeLabel } from '../../constants/campus';
-import { CampusEvent, EventRecommendation } from '../../types/campus';
-import { formatDateTime, isDeadlinePassed } from '../../utils/recommendations';
+import { EventRecommendation } from '../../types/campus';
+import { formatDateTime, getSafeExternalUrl, isDeadlinePassed } from '../../utils/recommendations';
 
 interface EventCardProps {
   recommendation: EventRecommendation;
   isBookmarked: boolean;
-  isRegistered: boolean;
+  showRegistrationLink?: boolean;
   onToggleBookmark: (eventId: string) => void;
-  onRegister?: (event: CampusEvent) => void;
+  onRegistrationLinkClick?: (eventId: string) => void;
 }
 
 export const EventCard: React.FC<EventCardProps> = ({
   recommendation,
   isBookmarked,
-  isRegistered,
+  showRegistrationLink = true,
   onToggleBookmark,
-  onRegister,
+  onRegistrationLinkClick,
 }) => {
   const { event, isRecommended, summaryReason } = recommendation;
   const [imgError, setImgError] = useState(false);
   const [avatarError, setAvatarError] = useState(false);
   const closed = isDeadlinePassed(event.registrationDeadline) || event.status !== 'published';
+  const safeRegistrationUrl = getSafeExternalUrl(event.externalRegistrationUrl);
 
   return (
     <article className="flex flex-col overflow-hidden rounded-xl border border-slate-200 bg-white transition-colors hover:border-slate-300">
@@ -107,10 +116,12 @@ export const EventCard: React.FC<EventCardProps> = ({
             <span className="truncate">{event.venue}</span>
           </div>
           <div className="flex items-center gap-2">
-            <Users className="h-3.5 w-3.5 shrink-0 text-slate-400" />
+            <MousePointerClick className="h-3.5 w-3.5 shrink-0 text-slate-400" />
             <span className="tabular-nums">
-              {event.registrationCount}
-              {event.maxCapacity ? ` / ${event.maxCapacity}` : ''} registered
+              {event.registrationLinkClicks}{' '}
+              {event.registrationLinkClicks === 1
+                ? 'registration link click'
+                : 'registration link clicks'}
             </span>
             {event.isDemo && (
               <>
@@ -154,21 +165,29 @@ export const EventCard: React.FC<EventCardProps> = ({
             View Details
           </Link>
 
-          {onRegister && (
-            <button
-              type="button"
-              disabled={closed && !isRegistered}
-              onClick={() => onRegister(event)}
-              className={`rounded-lg px-4 py-2 text-xs font-medium transition-colors whitespace-nowrap shrink-0 ${
-                isRegistered
-                  ? 'border border-[#16A34A]/30 bg-[#16A34A]/10 text-[#16A34A]'
-                  : closed
-                  ? 'cursor-not-allowed bg-slate-100 text-slate-400'
-                  : 'bg-[#2563EB] text-white hover:bg-blue-700'
-              }`}
-            >
-              {isRegistered ? 'Registered' : closed ? 'Closed' : 'Register'}
-            </button>
+          {showRegistrationLink && (
+            <>
+              {closed ? (
+                <span className="cursor-not-allowed rounded-lg bg-slate-100 px-4 py-2 text-xs font-medium text-slate-400 whitespace-nowrap shrink-0">
+                  Closed
+                </span>
+              ) : safeRegistrationUrl ? (
+                <a
+                  href={safeRegistrationUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  onClick={() => onRegistrationLinkClick?.(event.id)}
+                  className="inline-flex items-center gap-1.5 rounded-lg bg-[#2563EB] px-3.5 py-2 text-xs font-medium text-white transition-colors hover:bg-blue-700 whitespace-nowrap shrink-0"
+                >
+                  Registration Link
+                  <ExternalLink className="h-3.5 w-3.5" />
+                </a>
+              ) : (
+                <span className="rounded-lg border border-slate-200 px-3 py-1.5 text-xs font-medium text-[#64748B] whitespace-nowrap shrink-0">
+                  No Link Added
+                </span>
+              )}
+            </>
           )}
         </div>
       </div>

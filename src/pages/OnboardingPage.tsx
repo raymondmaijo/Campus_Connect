@@ -12,6 +12,7 @@ import {
   Upload,
   X,
 } from 'lucide-react';
+import { DomainSelector } from '../components/ui/DomainSelector';
 import { DemoModeBanner, ErrorBanner } from '../components/ui/StateViews';
 import {
   ALL_CAMPUS_DEPARTMENT,
@@ -24,6 +25,7 @@ import {
   TARGET_AUDIENCE_OPTIONS,
   TECHNICAL_DOMAINS,
   TYPICAL_EVENT_FORMATS,
+  USER_GENDER_OPTIONS,
   formatDepartmentWithCode,
   getOrganizerTypeLabel,
   inferIdentityFromRajagiriEmail,
@@ -33,7 +35,7 @@ import {
 } from '../constants/campus';
 import { useApp } from '../context/AppContext';
 import { uploadCampusImage } from '../lib/supabase';
-import { OrganizerType, TechnicalDomain } from '../types/campus';
+import { GenderOption, OrganizerType, TechnicalDomain } from '../types/campus';
 import { normalizeExternalUrlInput } from '../utils/recommendations';
 
 export const OnboardingPage: React.FC = () => {
@@ -70,6 +72,7 @@ export const OnboardingPage: React.FC = () => {
       detected.inferredSemester ||
       (isClubOrFaculty ? 8 : 2)
   );
+  const [gender, setGender] = useState<GenderOption | ''>(currentUser?.gender ?? '');
   const [designation, setDesignation] = useState(currentUser?.designation ?? '');
 
   // Authority & verification fields (Organizers)
@@ -114,12 +117,6 @@ export const OnboardingPage: React.FC = () => {
 
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
-
-  const toggleDomain = (domain: TechnicalDomain) => {
-    setSelectedDomains((prev) =>
-      prev.includes(domain) ? prev.filter((d) => d !== domain) : [...prev, domain]
-    );
-  };
 
   const toggleFormat = (fmt: string) => {
     setTypicalEventFormats((prev) =>
@@ -265,6 +262,7 @@ export const OnboardingPage: React.FC = () => {
       fullName: fullName.trim(),
       department,
       semester,
+      gender: gender || undefined,
       technicalDomains: selectedDomains,
       skills: parseTags(skillsInput),
       interests: parseTags(interestsInput),
@@ -588,58 +586,21 @@ export const OnboardingPage: React.FC = () => {
                   </p>
                 </div>
 
-                <div>
-                  <span className="block text-sm font-medium text-[#0F172A]">
-                    Organizer Focus Domains ({selectedDomains.length} selected) *
-                  </span>
-                  <p className="mt-1 text-xs font-medium text-[#64748B]">
-                    Engineering &amp; Technical Domains
-                  </p>
-                  <div className="mt-2 grid gap-2 sm:grid-cols-2">
-                    {TECHNICAL_DOMAINS.map((domain) => {
-                      const active = selectedDomains.includes(domain);
-                      return (
-                        <button
-                          key={domain}
-                          type="button"
-                          onClick={() => toggleDomain(domain)}
-                          className={`flex items-center justify-between rounded-lg border px-3.5 py-2 text-left text-xs font-medium transition-colors ${
-                            active
-                              ? 'border-[#2563EB] bg-[#2563EB]/10 text-[#172554]'
-                              : 'border-slate-200 bg-white text-[#64748B] hover:border-slate-300 hover:text-[#0F172A]'
-                          }`}
-                        >
-                          <span className="pr-2">{domain}</span>
-                          {active && <Check className="h-3.5 w-3.5 shrink-0 text-[#2563EB]" />}
-                        </button>
-                      );
-                    })}
-                  </div>
-
-                  <p className="mt-3 text-xs font-medium text-[#64748B]">
-                    Campus, Cultural, Sports &amp; Career Categories
-                  </p>
-                  <div className="mt-2 grid gap-2 sm:grid-cols-2">
-                    {CAMPUS_NON_TECH_DOMAINS.map((domain) => {
-                      const active = selectedDomains.includes(domain);
-                      return (
-                        <button
-                          key={domain}
-                          type="button"
-                          onClick={() => toggleDomain(domain)}
-                          className={`flex items-center justify-between rounded-lg border px-3.5 py-2 text-left text-xs font-medium transition-colors ${
-                            active
-                              ? 'border-[#2563EB] bg-[#2563EB]/10 text-[#172554]'
-                              : 'border-slate-200 bg-white text-[#64748B] hover:border-slate-300 hover:text-[#0F172A]'
-                          }`}
-                        >
-                          <span className="pr-2">{domain}</span>
-                          {active && <Check className="h-3.5 w-3.5 shrink-0 text-[#2563EB]" />}
-                        </button>
-                      );
-                    })}
-                  </div>
-                </div>
+                <DomainSelector
+                  title="Organizer Focus Domains *"
+                  sections={[
+                    { label: 'Engineering & Technical Domains', domains: TECHNICAL_DOMAINS },
+                    {
+                      label: 'Campus, Cultural, Sports & Career Categories',
+                      domains: CAMPUS_NON_TECH_DOMAINS,
+                    },
+                  ]}
+                  selectedDomains={selectedDomains}
+                  onChange={setSelectedDomains}
+                  columnsClassName="sm:grid-cols-2"
+                  inputId="onb-org-other-domain"
+                  otherPlaceholder="Enter custom domain & click + (e.g., Cloud Computing, Photography)"
+                />
 
                 <div>
                   <span className="block text-sm font-medium text-[#0F172A]">
@@ -846,36 +807,37 @@ export const OnboardingPage: React.FC = () => {
                     ))}
                   </select>
                 </div>
-              </div>
 
-              <div>
-                <span className="block text-sm font-medium text-[#0F172A]">
-                  Technical Domains ({selectedDomains.length} selected)
-                </span>
-                <p className="mt-0.5 text-xs text-[#64748B]">
-                  Select all domains relevant to your events, notices, and campus collaboration.
-                </p>
-                <div className="mt-3 grid gap-2 sm:grid-cols-2">
-                  {TECHNICAL_DOMAINS.map((domain) => {
-                    const active = selectedDomains.includes(domain);
-                    return (
-                      <button
-                        key={domain}
-                        type="button"
-                        onClick={() => toggleDomain(domain)}
-                        className={`flex items-center justify-between rounded-lg border px-3.5 py-2.5 text-left text-xs font-medium transition-colors ${
-                          active
-                            ? 'border-[#2563EB] bg-[#2563EB]/10 text-[#172554]'
-                            : 'border-slate-200 bg-white text-[#64748B] hover:border-slate-300 hover:text-[#0F172A]'
-                        }`}
-                      >
-                        <span className="pr-2">{domain}</span>
-                        {active && <Check className="h-4 w-4 shrink-0 text-[#2563EB]" />}
-                      </button>
-                    );
-                  })}
+                <div className="sm:col-span-2">
+                  <label htmlFor="onb-gender" className="block text-sm font-medium text-[#0F172A]">
+                    Gender (used for Travel Buddy safety &amp; companion eligibility)
+                  </label>
+                  <select
+                    id="onb-gender"
+                    value={gender}
+                    onChange={(e) => setGender(e.target.value as GenderOption | '')}
+                    className="mt-1.5 w-full rounded-lg border border-slate-300 bg-white px-3.5 py-2.5 text-sm text-[#0F172A] focus:border-[#2563EB] focus:outline-none"
+                  >
+                    <option value="">Select gender (optional)</option>
+                    {USER_GENDER_OPTIONS.map((opt) => (
+                      <option key={opt.value} value={opt.value}>
+                        {opt.label}
+                      </option>
+                    ))}
+                  </select>
                 </div>
               </div>
+
+              <DomainSelector
+                title="Selected Technical Domains"
+                helperText="Select all domains relevant to your events, notices, and campus collaboration."
+                sections={[{ domains: TECHNICAL_DOMAINS }]}
+                selectedDomains={selectedDomains}
+                onChange={setSelectedDomains}
+                columnsClassName="sm:grid-cols-2"
+                inputId="onb-student-other-domain"
+                otherPlaceholder="Enter custom domain & click + (e.g., Cloud Native, Quantum Computing)"
+              />
 
               <div className="grid gap-4 sm:grid-cols-2">
                 <div>

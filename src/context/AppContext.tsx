@@ -27,6 +27,7 @@ import {
   Connection,
   EventBookmark,
   EventRegistration,
+  GenderOption,
   InterestCommunity,
   LostFoundMessage,
   LostFoundReport,
@@ -35,6 +36,7 @@ import {
   OrganizerType,
   Profile,
   TechnicalDomain,
+  TravelGenderPreference,
   TravelJoinRequest,
   TravelRequest,
 } from '../types/campus';
@@ -44,11 +46,32 @@ import {
   STUDENT_EMAIL_DOMAIN,
   inferIdentityFromRajagiriEmail,
   inferOrganizerTypeFromEmail,
+  isFacultyUser,
   normalizeDepartmentName,
   parseRajagiriEmailRole,
 } from '../constants/campus';
+import { evaluateTravelEligibility } from '../utils/recommendations';
+import { formatFoundConfirmationMessage } from '../utils/lostFound';
 
-const DEMO_STORAGE_KEY = 'campus_connect_demo_state_v4';
+const DEMO_STORAGE_KEY = 'campus_connect_demo_state_v5';
+const EVENT_LINK_CLICKS_KEY = 'campus_connect_event_link_clicks_v1';
+
+function readStoredLinkClicks(): Record<string, number> {
+  try {
+    const raw = localStorage.getItem(EVENT_LINK_CLICKS_KEY);
+    if (!raw) return {};
+    const parsed = JSON.parse(raw) as Record<string, unknown>;
+    const clean: Record<string, number> = {};
+    for (const [key, val] of Object.entries(parsed)) {
+      if (typeof val === 'number' && Number.isFinite(val) && val >= 0) {
+        clean[key] = val;
+      }
+    }
+    return clean;
+  } catch {
+    return {};
+  }
+}
 
 export interface ActionResult<T = void> {
   ok: boolean;
@@ -87,7 +110,39 @@ function getInitialDemoState(): PersistedDemoState {
     if (raw) {
       const parsed = JSON.parse(raw) as PersistedDemoState;
       if (parsed && Array.isArray(parsed.events) && Array.isArray(parsed.profiles)) {
-        return parsed;
+        const demoProfileMap = new Map(DEMO_PROFILES.map((p) => [p.id, p]));
+        const demoTravelMap = new Map(DEMO_TRAVEL_REQUESTS.map((t) => [t.id, t]));
+        return {
+          ...parsed,
+          profiles: parsed.profiles.map((p) => ({
+            ...p,
+            gender: p.gender ?? demoProfileMap.get(p.id)?.gender,
+          })),
+          marketplaceListings: (parsed.marketplaceListings ?? []).map((item) => {
+            const rawType = (item as unknown as { listingType?: string }).listingType;
+            return {
+              ...item,
+              listingType: rawType === 'free' ? ('free' as const) : ('sell' as const),
+              price: rawType === 'exchange' && item.price <= 0 ? 500 : item.price,
+            };
+          }),
+          marketplaceInquiries: (parsed.marketplaceInquiries ?? []).map((inq) => {
+            const rawType = (inq as unknown as { inquiryType?: string }).inquiryType;
+            return {
+              ...inq,
+              inquiryType: rawType === 'claim' ? ('claim' as const) : ('buy' as const),
+            };
+          }),
+          travelRequests: (parsed.travelRequests ?? []).map((trip) => {
+            const fallback = demoTravelMap.get(trip.id);
+            return {
+              ...trip,
+              genderPreference: trip.genderPreference ?? fallback?.genderPreference ?? 'any',
+              companionRequirements:
+                trip.companionRequirements ?? fallback?.companionRequirements,
+            };
+          }),
+        };
       }
     }
   } catch {
@@ -120,6 +175,7 @@ interface AppContextValue {
   authError: string | null;
   currentUser: Profile | null;
   isOrganizer: boolean;
+  isFaculty: boolean;
   globalSearch: string;
   setGlobalSearch: (q: string) => void;
   toasts: ToastMessage[];
@@ -160,11 +216,12 @@ interface AppContextValue {
 
   // Events & Notices
   createEvent: (
-    payload: Omit<CampusEvent, 'id' | 'organizerId' | 'organizerName' | 'registrationCount' | 'createdAt'>
+    payload: Omit<CampusEvent, 'id' | 'organizerId' | 'organizerName' | 'registrationLinkClicks' | 'createdAt'>
   ) => Promise<ActionResult<CampusEvent>>;
   updateEvent: (eventId: string, updates: Partial<CampusEvent>) => Promise<ActionResult>;
   deleteEvent: (eventId: string) => Promise<ActionResult>;
   toggleEventBookmark: (eventId: string) => Promise<ActionResult>;
+  recordEventLinkClick: (eventId: string) => Promise<ActionResult<number>>;
   registerForEvent: (eventId: string, notes?: string) => Promise<ActionResult>;
   cancelEventRegistration: (eventId: string) => Promise<ActionResult>;
   updateRegistrationStatus: (
@@ -186,6 +243,10 @@ interface AppContextValue {
   markLostFoundRecovered: (reportId: string) => Promise<ActionResult>;
   deleteLostFoundReport: (reportId: string) => Promise<ActionResult>;
   sendLostFoundMessage: (reportId: string, message: string) => Promise<ActionResult>;
+  confirmLostItemFound: (
+    reportId: string,
+    payload: { contactDetails: string; note: string }
+  ) => Promise<ActionResult>;
 
   // Marketplace
   createMarketplaceListing: (
@@ -203,7 +264,6 @@ interface AppContextValue {
     listingId: string;
     inquiryType: MarketplaceInquiry['inquiryType'];
     message: string;
-    offeredItem?: string;
   }) => Promise<ActionResult>;
 
   // Travel Buddy
@@ -283,6 +343,17 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const [authError, setAuthError] = useState<string | null>(null);
   const [globalSearch, setGlobalSearch] = useState('');
   const [toasts, setToasts] = useState<ToastMessage[]>([]);
+  const [localEventClicks, setLocalEventClicks] = useState<Record<string, number>>(() =>
+    readStoredLinkClicks()
+  );
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(EVENT_LINK_CLICKS_KEY, JSON.stringify(localEventClicks));
+    } catch {
+      // Ignore storage quota errors
+    }
+  }, [localEventClicks]);
 
   const dismissToast = useCallback((id: string) => {
     setToasts((prev) => prev.filter((t) => t.id !== id));
@@ -298,6 +369,15 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     },
     [dismissToast]
   );
+
+  const formatSupabaseWriteError = useCallback((rawMessage?: string | null, fallback = 'Database operation failed.') => {
+    const msg = (rawMessage || '').trim();
+    if (!msg) return fallback;
+    if (/permission denied|does not exist|column .* of relation .* does not exist|could not find the/i.test(msg)) {
+      return `${msg} Run supabase/campus_connect_complete_migration.sql in your Supabase SQL Editor.`;
+    }
+    return msg;
+  }, []);
 
   // Persist Demo Mode / sample showcase interactions safely to localStorage
   useEffect(() => {
@@ -324,6 +404,15 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         ? inferOrganizerTypeFromEmail(email, rawName)
         : undefined;
 
+    const rawGender = p.gender ? String(p.gender) : '';
+    const validGender: GenderOption | undefined =
+      rawGender === 'female' ||
+      rawGender === 'male' ||
+      rawGender === 'non_binary' ||
+      rawGender === 'prefer_not_to_say'
+        ? (rawGender as GenderOption)
+        : undefined;
+
     return {
       id: String(p.id),
       email,
@@ -337,6 +426,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         !Boolean(p.onboarding_completed) && inferred.inferredSemester
           ? inferred.inferredSemester
           : Number(p.semester ?? inferred.inferredSemester ?? (role === 'student' ? 2 : 8)),
+      gender: validGender,
       avatarUrl: p.avatar_url ? String(p.avatar_url) : undefined,
       bio: String(p.bio ?? ''),
       technicalDomains: (p.technical_domains as TechnicalDomain[]) ?? [],
@@ -423,8 +513,30 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
             : Promise.resolve({ data: [], error: null }),
         ]);
 
+        const coreTableErrors = [
+          profRes.error ? `profiles: ${profRes.error.message}` : null,
+          evtRes.error ? `events: ${evtRes.error.message}` : null,
+          domRes.error ? `event_domains: ${domRes.error.message}` : null,
+          userId && notRes.error ? `notices: ${notRes.error.message}` : null,
+          userId && lfRes.error ? `lost_found_reports: ${lfRes.error.message}` : null,
+          userId && mktRes.error ? `marketplace_listings: ${mktRes.error.message}` : null,
+          userId && trvRes.error ? `travel_requests: ${trvRes.error.message}` : null,
+        ].filter((msg): msg is string => Boolean(msg));
+
         if (profRes.error && userId) {
-          setAuthError(`Failed to load campus profile from Supabase: ${profRes.error.message}`);
+          setAuthError(
+            formatSupabaseWriteError(
+              profRes.error.message,
+              'Failed to load campus profile from Supabase.'
+            )
+          );
+        } else if (coreTableErrors.length > 0 && userId) {
+          setAuthError(
+            formatSupabaseWriteError(
+              coreTableErrors[0],
+              'Failed to synchronize Campus Connect tables from Supabase.'
+            )
+          );
         }
 
         const mappedProfiles: Profile[] = (profRes.data ?? []).map((p: Record<string, unknown>) =>
@@ -524,7 +636,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
           }
         }
 
-        if (resolvedCurrentUser) {
+        if (resolvedCurrentUser && coreTableErrors.length === 0) {
           setAuthError(null);
         }
 
@@ -560,11 +672,30 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         });
         setSbRegistrations(mappedRegs);
 
+        let serverClickMap: Record<string, number> = {};
+        try {
+          const clickRes = await fetch('/api/events/link-clicks');
+          if (clickRes.ok) {
+            const clickJson = (await clickRes.json()) as { counts?: Record<string, number> };
+            serverClickMap = clickJson.counts ?? {};
+          }
+        } catch {
+          // Ignore optional server click fallback error
+        }
+
+        const localClickSnapshot = readStoredLinkClicks();
+
         setSbEvents(
           (evtRes.data ?? []).map((e: Record<string, unknown>) => {
             const org = profileMap.get(String(e.organizer_id));
+            const eid = String(e.id);
+            const hasDbClicks = typeof e.registration_link_clicks === 'number';
+            const fallbackClicks = Math.max(
+              serverClickMap[eid] ?? 0,
+              localClickSnapshot[eid] ?? 0
+            );
             return {
-              id: String(e.id),
+              id: eid,
               organizerId: String(e.organizer_id),
               organizerName: org?.fullName ?? 'Campus Organizer',
               organizerAvatarUrl: org?.avatarUrl,
@@ -575,7 +706,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
               title: String(e.title ?? ''),
               description: String(e.description ?? ''),
               eventType: e.event_type as CampusEvent['eventType'],
-              domains: domainsByEvent.get(String(e.id)) ?? [],
+              domains: domainsByEvent.get(eid) ?? [],
               venue: String(e.venue ?? ''),
               startAt: String(e.start_at),
               endAt: String(e.end_at),
@@ -595,7 +726,9 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
                 ? String(e.external_registration_url)
                 : undefined,
               maxCapacity: e.max_capacity ? Number(e.max_capacity) : undefined,
-              registrationCount: regCountByEvent.get(String(e.id)) ?? 0,
+              registrationLinkClicks: hasDbClicks
+                ? Number(e.registration_link_clicks)
+                : fallbackClicks,
               status: (e.status as CampusEvent['status']) ?? 'published',
               createdAt: String(e.created_at),
               isDemo: false,
@@ -673,6 +806,9 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         setSbMarketplace(
           (mktRes.data ?? []).map((m: Record<string, unknown>) => {
             const seller = profileMap.get(String(m.seller_id));
+            const rawListingType = String(m.listing_type ?? 'sell');
+            const listingType: MarketplaceListing['listingType'] =
+              rawListingType === 'free' ? 'free' : 'sell';
             return {
               id: String(m.id),
               sellerId: String(m.seller_id),
@@ -683,9 +819,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
               description: String(m.description ?? ''),
               category: m.category as MarketplaceListing['category'],
               condition: (m.condition as MarketplaceListing['condition']) ?? 'Good',
-              listingType: (m.listing_type as MarketplaceListing['listingType']) ?? 'sell',
+              listingType,
               price: Number(m.price ?? 0),
-              exchangeFor: m.exchange_for ? String(m.exchange_for) : undefined,
               imageUrls: (m.image_urls as string[]) ?? [],
               status: (m.status as MarketplaceListing['status']) ?? 'available',
               organizerRulesAcknowledged: Boolean(m.organizer_rules_acknowledged),
@@ -696,22 +831,32 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         );
 
         setSbMarketplaceInq(
-          (mktInqRes.data ?? []).map((i: Record<string, unknown>) => ({
-            id: String(i.id),
-            listingId: String(i.listing_id),
-            buyerId: String(i.buyer_id),
-            buyerName: profileMap.get(String(i.buyer_id))?.fullName ?? 'Student',
-            inquiryType: (i.inquiry_type as MarketplaceInquiry['inquiryType']) ?? 'buy',
-            message: String(i.message ?? ''),
-            offeredItem: i.offered_item ? String(i.offered_item) : undefined,
-            status: (i.status as MarketplaceInquiry['status']) ?? 'pending',
-            createdAt: String(i.created_at),
-          }))
+          (mktInqRes.data ?? []).map((i: Record<string, unknown>) => {
+            const rawInquiryType = String(i.inquiry_type ?? 'buy');
+            const inquiryType: MarketplaceInquiry['inquiryType'] =
+              rawInquiryType === 'claim' ? 'claim' : 'buy';
+            return {
+              id: String(i.id),
+              listingId: String(i.listing_id),
+              buyerId: String(i.buyer_id),
+              buyerName: profileMap.get(String(i.buyer_id))?.fullName ?? 'Student',
+              inquiryType,
+              message: String(i.message ?? ''),
+              status: (i.status as MarketplaceInquiry['status']) ?? 'pending',
+              createdAt: String(i.created_at),
+            };
+          })
         );
 
         setSbTravel(
           (trvRes.data ?? []).map((t: Record<string, unknown>) => {
             const creator = profileMap.get(String(t.creator_id));
+            const rawGenderPref = String(t.gender_preference ?? 'any');
+            const genderPreference: TravelGenderPreference =
+              rawGenderPref === 'female_only' || rawGenderPref === 'male_only'
+                ? (rawGenderPref as TravelGenderPreference)
+                : 'any';
+
             return {
               id: String(t.id),
               creatorId: String(t.creator_id),
@@ -725,6 +870,10 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
               approximateTime: String(t.approximate_time ?? ''),
               transportPreference: String(t.transport_preference ?? ''),
               availableSeats: Number(t.available_seats ?? 1),
+              genderPreference,
+              companionRequirements: t.companion_requirements
+                ? String(t.companion_requirements)
+                : undefined,
               notes: String(t.notes ?? ''),
               status: (t.status as TravelRequest['status']) ?? 'open',
               flaggedCount: Number(t.flagged_count ?? 0),
@@ -906,6 +1055,22 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
             })
           );
         })
+        .on('postgres_changes', { event: '*', schema: 'public', table: 'lost_found_reports' }, () => {
+          client.auth.getSession().then(({ data }) =>
+            refreshSupabaseData(data.session?.user?.id ?? null, {
+              authUser: data.session?.user ?? null,
+              accessToken: data.session?.access_token ?? null,
+            })
+          );
+        })
+        .on('postgres_changes', { event: '*', schema: 'public', table: 'lost_found_messages' }, () => {
+          client.auth.getSession().then(({ data }) =>
+            refreshSupabaseData(data.session?.user?.id ?? null, {
+              authUser: data.session?.user ?? null,
+              accessToken: data.session?.access_token ?? null,
+            })
+          );
+        })
         .subscribe();
       realtimeCleanup = () => {
         client.removeChannel(channel);
@@ -986,6 +1151,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       (currentUser.role === 'admin' ||
         (currentUser.role === 'organizer' && currentUser.organizerApproved))
   );
+
+  const isFaculty = useMemo(() => isFacultyUser(currentUser), [currentUser]);
 
   const demoProfileMap = useMemo(
     () => new Map(demoState.profiles.map((p) => [p.id, p])),
@@ -1353,6 +1520,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const updateProfile = async (updates: Partial<Profile>): Promise<ActionResult> => {
     if (!currentUser) return { ok: false, error: 'Sign in required.', persistedTo: mode === 'supabase' ? 'supabase' : 'demo-local' };
 
+    const nextGender =
+      'gender' in updates ? updates.gender || null : currentUser.gender ?? null;
     const nextAvatarUrl =
       updates.avatarUrl !== undefined ? updates.avatarUrl || null : currentUser.avatarUrl ?? null;
     const nextOrganizerType =
@@ -1379,6 +1548,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
           full_name: updates.fullName ?? currentUser.fullName,
           department: normalizeDepartmentName(updates.department ?? currentUser.department),
           semester: updates.semester ?? currentUser.semester,
+          gender: nextGender,
           avatar_url: nextAvatarUrl,
           bio: updates.bio ?? currentUser.bio,
           technical_domains: updates.technicalDomains ?? currentUser.technicalDomains,
@@ -1399,7 +1569,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         })
         .eq('id', currentUser.id);
 
-      if (error) return { ok: false, error: error.message, persistedTo: 'supabase' };
+      if (error) return { ok: false, error: formatSupabaseWriteError(error.message, 'Failed to update profile.'), persistedTo: 'supabase' };
       await refreshSupabaseData(currentUser.id);
       pushToast('Profile saved to Supabase.', 'success');
       return { ok: true, persistedTo: 'supabase' };
@@ -1413,6 +1583,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
               ...p,
               ...updates,
               department: normalizeDepartmentName(updates.department ?? p.department),
+              gender: (nextGender as GenderOption | null) ?? undefined,
               avatarUrl: nextAvatarUrl ?? undefined,
               organizerType: nextOrganizerType ?? undefined,
               facultyAdvisorEmail: nextAdvisorEmail ?? undefined,
@@ -1430,7 +1601,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   // EVENTS & NOTICES
   // --------------------------------------------------------------------------
   const createEvent = async (
-    payload: Omit<CampusEvent, 'id' | 'organizerId' | 'organizerName' | 'registrationCount' | 'createdAt'>
+    payload: Omit<CampusEvent, 'id' | 'organizerId' | 'organizerName' | 'registrationLinkClicks' | 'createdAt'>
   ): Promise<ActionResult<CampusEvent>> => {
     if (!currentUser || !isOrganizer) {
       return {
@@ -1471,13 +1642,21 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         .single();
 
       if (error || !data) {
-        return { ok: false, error: error?.message ?? 'Failed to create event.', persistedTo: 'supabase' };
+        const errMsg = formatSupabaseWriteError(error?.message, 'Failed to create event.');
+        pushToast(errMsg, 'error');
+        return { ok: false, error: errMsg, persistedTo: 'supabase' };
       }
 
       if (sanitizedPayload.domains.length > 0) {
-        await supabase.from('event_domains').insert(
+        const { error: domError } = await supabase.from('event_domains').insert(
           sanitizedPayload.domains.map((domain) => ({ event_id: data.id, domain }))
         );
+        if (domError) {
+          await supabase.from('events').delete().eq('id', data.id);
+          const errMsg = formatSupabaseWriteError(domError.message, 'Failed to save event domains.');
+          pushToast(errMsg, 'error');
+          return { ok: false, error: errMsg, persistedTo: 'supabase' };
+        }
       }
 
       await refreshSupabaseData(currentUser.id);
@@ -1490,7 +1669,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
           id: String(data.id),
           organizerId: currentUser.id,
           organizerName: currentUser.fullName,
-          registrationCount: 0,
+          registrationLinkClicks: Number(data.registration_link_clicks ?? 0),
           createdAt: String(data.created_at),
         },
       };
@@ -1501,7 +1680,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       id: `evt-${crypto.randomUUID().slice(0, 8)}`,
       organizerId: currentUser.id,
       organizerName: currentUser.fullName,
-      registrationCount: 0,
+      registrationLinkClicks: 0,
       createdAt: new Date().toISOString(),
       isDemo: false,
     };
@@ -1537,38 +1716,82 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       : updates;
 
     if (mode === 'supabase' && supabase) {
-      const { error } = await supabase
-        .from('events')
-        .update({
-          title: sanitizedUpdates.title,
-          description: sanitizedUpdates.description,
-          event_type: sanitizedUpdates.eventType,
-          venue: sanitizedUpdates.venue,
-          start_at: sanitizedUpdates.startAt,
-          end_at: sanitizedUpdates.endAt,
-          registration_deadline: sanitizedUpdates.registrationDeadline,
-          banner_url:
-            'bannerUrl' in sanitizedUpdates ? (sanitizedUpdates.bannerUrl || null) : undefined,
-          target_departments: sanitizedUpdates.targetDepartments,
-          target_semesters: sanitizedUpdates.targetSemesters,
-          eligibility: sanitizedUpdates.eligibility,
-          external_registration_url:
-            'externalRegistrationUrl' in sanitizedUpdates
-              ? (sanitizedUpdates.externalRegistrationUrl || null)
-              : undefined,
-          max_capacity:
-            'maxCapacity' in sanitizedUpdates ? (sanitizedUpdates.maxCapacity ?? null) : undefined,
-          status: sanitizedUpdates.status,
-        })
-        .eq('id', eventId);
+      const updatePayload: Record<string, unknown> = {};
+      if ('title' in sanitizedUpdates && sanitizedUpdates.title !== undefined) {
+        updatePayload.title = sanitizedUpdates.title;
+      }
+      if ('description' in sanitizedUpdates && sanitizedUpdates.description !== undefined) {
+        updatePayload.description = sanitizedUpdates.description;
+      }
+      if ('eventType' in sanitizedUpdates && sanitizedUpdates.eventType !== undefined) {
+        updatePayload.event_type = sanitizedUpdates.eventType;
+      }
+      if ('venue' in sanitizedUpdates && sanitizedUpdates.venue !== undefined) {
+        updatePayload.venue = sanitizedUpdates.venue;
+      }
+      if ('startAt' in sanitizedUpdates && sanitizedUpdates.startAt !== undefined) {
+        updatePayload.start_at = sanitizedUpdates.startAt;
+      }
+      if ('endAt' in sanitizedUpdates && sanitizedUpdates.endAt !== undefined) {
+        updatePayload.end_at = sanitizedUpdates.endAt;
+      }
+      if ('registrationDeadline' in sanitizedUpdates && sanitizedUpdates.registrationDeadline !== undefined) {
+        updatePayload.registration_deadline = sanitizedUpdates.registrationDeadline;
+      }
+      if ('bannerUrl' in sanitizedUpdates) {
+        updatePayload.banner_url = sanitizedUpdates.bannerUrl || null;
+      }
+      if ('targetDepartments' in sanitizedUpdates && sanitizedUpdates.targetDepartments !== undefined) {
+        updatePayload.target_departments = sanitizedUpdates.targetDepartments;
+      }
+      if ('targetSemesters' in sanitizedUpdates && sanitizedUpdates.targetSemesters !== undefined) {
+        updatePayload.target_semesters = sanitizedUpdates.targetSemesters;
+      }
+      if ('eligibility' in sanitizedUpdates && sanitizedUpdates.eligibility !== undefined) {
+        updatePayload.eligibility = sanitizedUpdates.eligibility;
+      }
+      if ('externalRegistrationUrl' in sanitizedUpdates) {
+        updatePayload.external_registration_url = sanitizedUpdates.externalRegistrationUrl || null;
+      }
+      if ('maxCapacity' in sanitizedUpdates) {
+        updatePayload.max_capacity = sanitizedUpdates.maxCapacity ?? null;
+      }
+      if ('status' in sanitizedUpdates && sanitizedUpdates.status !== undefined) {
+        updatePayload.status = sanitizedUpdates.status;
+      }
 
-      if (error) return { ok: false, error: error.message, persistedTo: 'supabase' };
+      if (Object.keys(updatePayload).length > 0) {
+        const { error } = await supabase
+          .from('events')
+          .update(updatePayload)
+          .eq('id', eventId);
+
+        if (error) {
+          const errMsg = formatSupabaseWriteError(error.message, 'Failed to update event.');
+          pushToast(errMsg, 'error');
+          return { ok: false, error: errMsg, persistedTo: 'supabase' };
+        }
+      }
+
       if (updates.domains) {
-        await supabase.from('event_domains').delete().eq('event_id', eventId);
+        const { error: delDomErr } = await supabase
+          .from('event_domains')
+          .delete()
+          .eq('event_id', eventId);
+        if (delDomErr) {
+          const errMsg = formatSupabaseWriteError(delDomErr.message, 'Failed to update event domains.');
+          pushToast(errMsg, 'error');
+          return { ok: false, error: errMsg, persistedTo: 'supabase' };
+        }
         if (updates.domains.length > 0) {
-          await supabase
+          const { error: insDomErr } = await supabase
             .from('event_domains')
             .insert(updates.domains.map((domain) => ({ event_id: eventId, domain })));
+          if (insDomErr) {
+            const errMsg = formatSupabaseWriteError(insDomErr.message, 'Failed to save event domains.');
+            pushToast(errMsg, 'error');
+            return { ok: false, error: errMsg, persistedTo: 'supabase' };
+          }
         }
       }
       await refreshSupabaseData(currentUser.id);
@@ -1595,7 +1818,11 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
     if (mode === 'supabase' && supabase) {
       const { error } = await supabase.from('events').delete().eq('id', eventId);
-      if (error) return { ok: false, error: error.message, persistedTo: 'supabase' };
+      if (error) {
+        const errMsg = formatSupabaseWriteError(error.message, 'Failed to delete event.');
+        pushToast(errMsg, 'error');
+        return { ok: false, error: errMsg, persistedTo: 'supabase' };
+      }
       await refreshSupabaseData(currentUser.id);
       pushToast('Event deleted from Supabase.', 'success');
       return { ok: true, persistedTo: 'supabase' };
@@ -1658,7 +1885,92 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     return { ok: true, persistedTo: 'demo-local' };
   };
 
-  const registerForEvent = async (eventId: string, notes = ''): Promise<ActionResult> => {
+    const recordEventLinkClick = async (eventId: string): Promise<ActionResult<number>> => {
+      if (!currentUser) {
+        return {
+          ok: false,
+          error: 'Sign in to open event registration links.',
+          persistedTo: mode === 'supabase' ? 'supabase' : 'demo-local',
+        };
+      }
+      if (isFaculty) {
+        return {
+          ok: false,
+          error: 'Event registration links are disabled for faculty email accounts.',
+          persistedTo: mode === 'supabase' ? 'supabase' : 'demo-local',
+        };
+      }
+
+      const targetEvent = events.find((e) => e.id === eventId);
+      const nextFallbackCount = (targetEvent?.registrationLinkClicks ?? 0) + 1;
+
+      if (mode === 'supabase' && supabase && !targetEvent?.isDemo) {
+        setSbEvents((prev) =>
+          prev.map((e) =>
+            e.id === eventId ? { ...e, registrationLinkClicks: e.registrationLinkClicks + 1 } : e
+          )
+        );
+        setLocalEventClicks((prev) => ({
+          ...prev,
+          [eventId]: Math.max((prev[eventId] ?? 0) + 1, nextFallbackCount),
+        }));
+
+        const { data: rpcCount, error: rpcErr } = await supabase.rpc('increment_event_link_click', {
+          target_event_id: eventId,
+        });
+
+        if (!rpcErr && typeof rpcCount === 'number') {
+          setSbEvents((prev) =>
+            prev.map((e) => (e.id === eventId ? { ...e, registrationLinkClicks: rpcCount } : e))
+          );
+          return { ok: true, data: rpcCount, persistedTo: 'supabase' };
+        }
+
+        try {
+          const { data: sessionData } = await supabase.auth.getSession();
+          const token = sessionData.session?.access_token;
+          if (token) {
+            const clickRes = await fetch(`/api/events/${encodeURIComponent(eventId)}/link-click`, {
+              method: 'POST',
+              headers: { Authorization: `Bearer ${token}` },
+              credentials: 'same-origin',
+            });
+            if (clickRes.ok) {
+              const payload = (await clickRes.json()) as {
+                clicks?: number;
+                persistedTo?: string;
+              };
+              if (typeof payload.clicks === 'number') {
+                setSbEvents((prev) =>
+                  prev.map((e) =>
+                    e.id === eventId ? { ...e, registrationLinkClicks: payload.clicks! } : e
+                  )
+                );
+                return {
+                  ok: true,
+                  data: payload.clicks,
+                  persistedTo: payload.persistedTo === 'supabase' ? 'supabase' : 'demo-local',
+                };
+              }
+            }
+          }
+        } catch {
+          // Local click state already updated optimistically
+        }
+
+        return { ok: true, data: nextFallbackCount, persistedTo: 'demo-local' };
+      }
+
+      setDemoState((prev) => ({
+        ...prev,
+        events: prev.events.map((e) =>
+          e.id === eventId ? { ...e, registrationLinkClicks: e.registrationLinkClicks + 1 } : e
+        ),
+      }));
+      return { ok: true, data: nextFallbackCount, persistedTo: 'demo-local' };
+    };
+
+    const registerForEvent = async (eventId: string, notes = ''): Promise<ActionResult> => {
     if (!currentUser) {
       return {
         ok: false,
@@ -1684,21 +1996,6 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
           persistedTo: mode === 'supabase' ? 'supabase' : 'demo-local',
         };
       }
-    }
-
-    const existingReg = registrations.find(
-      (r) => r.eventId === eventId && r.studentId === currentUser.id
-    );
-    if (
-      targetEvent?.maxCapacity &&
-      (!existingReg || existingReg.status === 'cancelled') &&
-      targetEvent.registrationCount >= targetEvent.maxCapacity
-    ) {
-      return {
-        ok: false,
-        error: 'This event has reached maximum capacity.',
-        persistedTo: mode === 'supabase' ? 'supabase' : 'demo-local',
-      };
     }
 
     if (mode === 'supabase' && supabase && !targetEvent?.isDemo) {
@@ -1751,12 +2048,6 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
             },
             ...prev.registrations,
           ],
-      events:
-        existing && existing.status !== 'cancelled'
-          ? prev.events
-          : prev.events.map((e) =>
-              e.id === eventId ? { ...e, registrationCount: e.registrationCount + 1 } : e
-            ),
       notifications: [
         {
           id: `notif-${crypto.randomUUID().slice(0, 8)}`,
@@ -1803,11 +2094,6 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         r.eventId === eventId && r.studentId === currentUser.id
           ? { ...r, status: 'cancelled' }
           : r
-      ),
-      events: prev.events.map((e) =>
-        e.id === eventId
-          ? { ...e, registrationCount: Math.max(0, e.registrationCount - 1) }
-          : e
       ),
     }));
     pushToast('Registration cancelled locally (Demo Mode).', 'info');
@@ -1886,7 +2172,9 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         .select()
         .single();
       if (error || !data) {
-        return { ok: false, error: error?.message ?? 'Failed to publish notice.', persistedTo: 'supabase' };
+        const errMsg = formatSupabaseWriteError(error?.message, 'Failed to publish notice.');
+        pushToast(errMsg, 'error');
+        return { ok: false, error: errMsg, persistedTo: 'supabase' };
       }
       await refreshSupabaseData(currentUser.id);
       pushToast('Notice published to Supabase.', 'success');
@@ -1934,7 +2222,11 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     }
     if (mode === 'supabase' && supabase) {
       const { error } = await supabase.from('notices').delete().eq('id', noticeId);
-      if (error) return { ok: false, error: error.message, persistedTo: 'supabase' };
+      if (error) {
+        const errMsg = formatSupabaseWriteError(error.message, 'Failed to remove notice.');
+        pushToast(errMsg, 'error');
+        return { ok: false, error: errMsg, persistedTo: 'supabase' };
+      }
       await refreshSupabaseData(currentUser.id);
       pushToast('Notice removed.', 'info');
       return { ok: true, persistedTo: 'supabase' };
@@ -1955,6 +2247,9 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   ): Promise<ActionResult<LostFoundReport>> => {
     if (!currentUser) {
       return { ok: false, error: 'Sign in required.', persistedTo: mode === 'supabase' ? 'supabase' : 'demo-local' };
+    }
+    if (isFaculty) {
+      return { ok: false, error: 'Lost & Found is not available for faculty accounts.', persistedTo: mode === 'supabase' ? 'supabase' : 'demo-local' };
     }
 
     const expiresAt = new Date(Date.now() + 30 * 24 * 60 * 60 * 1000).toISOString();
@@ -1977,7 +2272,9 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         .select()
         .single();
       if (error || !data) {
-        return { ok: false, error: error?.message ?? 'Failed to post report.', persistedTo: 'supabase' };
+        const errMsg = formatSupabaseWriteError(error?.message, 'Failed to post report.');
+        pushToast(errMsg, 'error');
+        return { ok: false, error: errMsg, persistedTo: 'supabase' };
       }
       await refreshSupabaseData(currentUser.id);
       pushToast('Report published to Supabase.', 'success');
@@ -2022,7 +2319,11 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         .from('lost_found_reports')
         .update({ status: 'recovered' })
         .eq('id', reportId);
-      if (error) return { ok: false, error: error.message, persistedTo: 'supabase' };
+      if (error) {
+        const errMsg = formatSupabaseWriteError(error.message, 'Failed to update report status.');
+        pushToast(errMsg, 'error');
+        return { ok: false, error: errMsg, persistedTo: 'supabase' };
+      }
       await refreshSupabaseData(currentUser.id);
       pushToast('Marked as recovered.', 'success');
       return { ok: true, persistedTo: 'supabase' };
@@ -2045,7 +2346,11 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         .delete()
         .eq('id', reportId)
         .eq('reporter_id', currentUser.id);
-      if (error) return { ok: false, error: error.message, persistedTo: 'supabase' };
+      if (error) {
+        const errMsg = formatSupabaseWriteError(error.message, 'Failed to remove report.');
+        pushToast(errMsg, 'error');
+        return { ok: false, error: errMsg, persistedTo: 'supabase' };
+      }
       await refreshSupabaseData(currentUser.id);
       pushToast('Report removed.', 'info');
       return { ok: true, persistedTo: 'supabase' };
@@ -2068,7 +2373,11 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         sender_id: currentUser.id,
         message: message.trim(),
       });
-      if (error) return { ok: false, error: error.message, persistedTo: 'supabase' };
+      if (error) {
+        const errMsg = formatSupabaseWriteError(error.message, 'Failed to send message.');
+        pushToast(errMsg, 'error');
+        return { ok: false, error: errMsg, persistedTo: 'supabase' };
+      }
       await refreshSupabaseData(currentUser.id);
       pushToast('Protected message sent.', 'success');
       return { ok: true, persistedTo: 'supabase' };
@@ -2089,6 +2398,123 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     return { ok: true, persistedTo: 'demo-local' };
   };
 
+  const confirmLostItemFound = async (
+    reportId: string,
+    payload: { contactDetails: string; note: string }
+  ): Promise<ActionResult> => {
+    if (!currentUser) {
+      return {
+        ok: false,
+        error: 'Sign in required.',
+        persistedTo: mode === 'supabase' ? 'supabase' : 'demo-local',
+      };
+    }
+    if (isFaculty) {
+      return {
+        ok: false,
+        error: 'Lost & Found is not available for faculty accounts.',
+        persistedTo: mode === 'supabase' ? 'supabase' : 'demo-local',
+      };
+    }
+
+    const targetReport = lostFoundReports.find((r) => r.id === reportId);
+    if (!targetReport) {
+      return {
+        ok: false,
+        error: 'Lost item report not found.',
+        persistedTo: mode === 'supabase' ? 'supabase' : 'demo-local',
+      };
+    }
+    if (targetReport.reportType !== 'lost') {
+      return {
+        ok: false,
+        error: 'Only lost item reports can be marked as found by another user.',
+        persistedTo: mode === 'supabase' ? 'supabase' : 'demo-local',
+      };
+    }
+    if (targetReport.status !== 'active') {
+      return {
+        ok: false,
+        error: 'This lost item report is no longer active.',
+        persistedTo: mode === 'supabase' ? 'supabase' : 'demo-local',
+      };
+    }
+    if (targetReport.reporterId === currentUser.id) {
+      return {
+        ok: false,
+        error: 'Use "Mark as Recovered / Returned" on your own lost item report.',
+        persistedTo: mode === 'supabase' ? 'supabase' : 'demo-local',
+      };
+    }
+
+    const cleanContact = payload.contactDetails.trim();
+    const cleanNote = payload.note.trim();
+    if (!cleanContact) {
+      return {
+        ok: false,
+        error: 'Please enter your contact details so the owner can reach you.',
+        persistedTo: mode === 'supabase' ? 'supabase' : 'demo-local',
+      };
+    }
+    if (!cleanNote) {
+      return {
+        ok: false,
+        error: 'Please provide a short note about where the item was found or how to collect it.',
+        persistedTo: mode === 'supabase' ? 'supabase' : 'demo-local',
+      };
+    }
+
+    const formatted = formatFoundConfirmationMessage(cleanContact, cleanNote);
+
+    if (mode === 'supabase' && supabase && !targetReport.isDemo) {
+      const { error } = await supabase.from('lost_found_messages').insert({
+        report_id: reportId,
+        sender_id: currentUser.id,
+        message: formatted,
+      });
+      if (error) {
+        const errMsg = formatSupabaseWriteError(
+          error.message,
+          'Failed to send found confirmation.'
+        );
+        pushToast(errMsg, 'error');
+        return { ok: false, error: errMsg, persistedTo: 'supabase' };
+      }
+      await refreshSupabaseData(currentUser.id);
+      pushToast(`Found confirmation & contact details sent to ${targetReport.reporterName}.`, 'success');
+      return { ok: true, persistedTo: 'supabase' };
+    }
+
+    const created: LostFoundMessage = {
+      id: `lfm-${crypto.randomUUID().slice(0, 8)}`,
+      reportId,
+      senderId: currentUser.id,
+      senderName: currentUser.fullName,
+      message: formatted,
+      createdAt: new Date().toISOString(),
+    };
+    const ownerNotification: AppNotification = {
+      id: `notif-${crypto.randomUUID().slice(0, 8)}`,
+      userId: targetReport.reporterId,
+      title: `Item Found Confirmation: ${targetReport.itemName}`,
+      body: `${currentUser.fullName} confirmed finding your item. Contact: ${cleanContact} — Note: ${cleanNote}`,
+      category: 'lost_found',
+      linkPath: '/lost-found',
+      isRead: false,
+      createdAt: new Date().toISOString(),
+    };
+    setDemoState((prev) => ({
+      ...prev,
+      lostFoundMessages: [...prev.lostFoundMessages, created],
+      notifications: [ownerNotification, ...prev.notifications],
+    }));
+    pushToast(
+      `Found confirmation & contact details sent to ${targetReport.reporterName} (Demo Mode).`,
+      'success'
+    );
+    return { ok: true, persistedTo: 'demo-local' };
+  };
+
   // --------------------------------------------------------------------------
   // MARKETPLACE
   // --------------------------------------------------------------------------
@@ -2099,6 +2525,9 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     >
   ): Promise<ActionResult<MarketplaceListing>> => {
     if (!currentUser) return { ok: false, error: 'Sign in required.', persistedTo: mode === 'supabase' ? 'supabase' : 'demo-local' };
+    if (isFaculty) {
+      return { ok: false, error: 'Marketplace is not available for faculty accounts.', persistedTo: mode === 'supabase' ? 'supabase' : 'demo-local' };
+    }
 
     if (mode === 'supabase' && supabase) {
       const { data, error } = await supabase
@@ -2111,14 +2540,15 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
           condition: payload.condition,
           listing_type: payload.listingType,
           price: payload.listingType === 'sell' ? payload.price : 0,
-          exchange_for: payload.exchangeFor ?? null,
           image_urls: payload.imageUrls,
           organizer_rules_acknowledged: Boolean(payload.organizerRulesAcknowledged),
         })
         .select()
         .single();
       if (error || !data) {
-        return { ok: false, error: error?.message ?? 'Failed to publish listing.', persistedTo: 'supabase' };
+        const errMsg = formatSupabaseWriteError(error?.message, 'Failed to publish listing.');
+        pushToast(errMsg, 'error');
+        return { ok: false, error: errMsg, persistedTo: 'supabase' };
       }
       await refreshSupabaseData(currentUser.id);
       pushToast('Marketplace listing published to Supabase.', 'success');
@@ -2169,7 +2599,11 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         .update({ status })
         .eq('id', listingId)
         .eq('seller_id', currentUser.id);
-      if (error) return { ok: false, error: error.message, persistedTo: 'supabase' };
+      if (error) {
+        const errMsg = formatSupabaseWriteError(error.message, 'Failed to update listing status.');
+        pushToast(errMsg, 'error');
+        return { ok: false, error: errMsg, persistedTo: 'supabase' };
+      }
       await refreshSupabaseData(currentUser.id);
       pushToast('Listing status updated.', 'success');
       return { ok: true, persistedTo: 'supabase' };
@@ -2192,7 +2626,11 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         .delete()
         .eq('id', listingId)
         .eq('seller_id', currentUser.id);
-      if (error) return { ok: false, error: error.message, persistedTo: 'supabase' };
+      if (error) {
+        const errMsg = formatSupabaseWriteError(error.message, 'Failed to delete listing.');
+        pushToast(errMsg, 'error');
+        return { ok: false, error: errMsg, persistedTo: 'supabase' };
+      }
       await refreshSupabaseData(currentUser.id);
       pushToast('Listing deleted.', 'info');
       return { ok: true, persistedTo: 'supabase' };
@@ -2210,7 +2648,6 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     listingId: string;
     inquiryType: MarketplaceInquiry['inquiryType'];
     message: string;
-    offeredItem?: string;
   }): Promise<ActionResult> => {
     if (!currentUser) return { ok: false, error: 'Sign in required.', persistedTo: mode === 'supabase' ? 'supabase' : 'demo-local' };
     const targetListing = marketplaceListings.find((l) => l.id === payload.listingId);
@@ -2220,9 +2657,12 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         buyer_id: currentUser.id,
         inquiry_type: payload.inquiryType,
         message: payload.message,
-        offered_item: payload.offeredItem ?? null,
       });
-      if (error) return { ok: false, error: error.message, persistedTo: 'supabase' };
+      if (error) {
+        const errMsg = formatSupabaseWriteError(error.message, 'Failed to send inquiry.');
+        pushToast(errMsg, 'error');
+        return { ok: false, error: errMsg, persistedTo: 'supabase' };
+      }
       await refreshSupabaseData(currentUser.id);
       pushToast('Inquiry sent to seller.', 'success');
       return { ok: true, persistedTo: 'supabase' };
@@ -2235,7 +2675,6 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       buyerName: currentUser.fullName,
       inquiryType: payload.inquiryType,
       message: payload.message,
-      offeredItem: payload.offeredItem,
       status: 'pending',
       createdAt: new Date().toISOString(),
     };
@@ -2266,6 +2705,12 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   ): Promise<ActionResult<TravelRequest>> => {
     if (!currentUser) return { ok: false, error: 'Sign in required.', persistedTo: mode === 'supabase' ? 'supabase' : 'demo-local' };
 
+    const safeGenderPref: TravelGenderPreference =
+      payload.genderPreference === 'female_only' || payload.genderPreference === 'male_only'
+        ? payload.genderPreference
+        : 'any';
+    const safeCompanionReq = payload.companionRequirements?.trim() || '';
+
     if (mode === 'supabase' && supabase) {
       const { data, error } = await supabase
         .from('travel_requests')
@@ -2277,12 +2722,16 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
           approximate_time: payload.approximateTime,
           transport_preference: payload.transportPreference,
           available_seats: payload.availableSeats,
+          gender_preference: safeGenderPref,
+          companion_requirements: safeCompanionReq,
           notes: payload.notes,
         })
         .select()
         .single();
       if (error || !data) {
-        return { ok: false, error: error?.message ?? 'Failed to publish travel request.', persistedTo: 'supabase' };
+        const errMsg = formatSupabaseWriteError(error?.message, 'Failed to publish travel request.');
+        pushToast(errMsg, 'error');
+        return { ok: false, error: errMsg, persistedTo: 'supabase' };
       }
       await refreshSupabaseData(currentUser.id);
       pushToast('Travel request published to Supabase.', 'success');
@@ -2291,6 +2740,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         persistedTo: 'supabase',
         data: {
           ...payload,
+          genderPreference: safeGenderPref,
+          companionRequirements: safeCompanionReq || undefined,
           id: String(data.id),
           creatorId: currentUser.id,
           creatorName: currentUser.fullName,
@@ -2306,6 +2757,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
     const created: TravelRequest = {
       ...payload,
+      genderPreference: safeGenderPref,
+      companionRequirements: safeCompanionReq || undefined,
       id: `trv-${crypto.randomUUID().slice(0, 8)}`,
       creatorId: currentUser.id,
       creatorName: currentUser.fullName,
@@ -2333,6 +2786,18 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   ): Promise<ActionResult> => {
     if (!currentUser) return { ok: false, error: 'Sign in required.', persistedTo: mode === 'supabase' ? 'supabase' : 'demo-local' };
     const targetTrip = travelRequests.find((t) => t.id === travelRequestId);
+    if (targetTrip) {
+      const eligibility = evaluateTravelEligibility(targetTrip, currentUser);
+      if (!eligibility.eligible) {
+        const msg = eligibility.reasons[0] || 'You do not meet the companion requirements for this trip.';
+        pushToast(msg, 'warning');
+        return {
+          ok: false,
+          error: msg,
+          persistedTo: mode === 'supabase' ? 'supabase' : 'demo-local',
+        };
+      }
+    }
 
     if (mode === 'supabase' && supabase && !targetTrip?.isDemo) {
       const { error } = await supabase.from('travel_join_requests').upsert(
@@ -2345,7 +2810,11 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         },
         { onConflict: 'travel_request_id,requester_id' }
       );
-      if (error) return { ok: false, error: error.message, persistedTo: 'supabase' };
+      if (error) {
+        const errMsg = formatSupabaseWriteError(error.message, 'Failed to send join request.');
+        pushToast(errMsg, 'error');
+        return { ok: false, error: errMsg, persistedTo: 'supabase' };
+      }
       await refreshSupabaseData(currentUser.id);
       pushToast('Join request sent.', 'success');
       return { ok: true, persistedTo: 'supabase' };
@@ -2386,43 +2855,16 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     if (!currentUser) return { ok: false, error: 'Sign in required.', persistedTo: mode === 'supabase' ? 'supabase' : 'demo-local' };
 
     if (mode === 'supabase' && supabase) {
-      const joinReq = travelJoinRequests.find((j) => j.id === joinRequestId);
-      const parentTrip = joinReq
-        ? travelRequests.find((t) => t.id === joinReq.travelRequestId)
-        : undefined;
-
+      // guard_travel_join_request() and notify_on_travel_join_event() DB triggers
+      // atomically decrement available_seats and send the notification.
       const { error } = await supabase
         .from('travel_join_requests')
         .update({ status: decision })
         .eq('id', joinRequestId);
-      if (error) return { ok: false, error: error.message, persistedTo: 'supabase' };
-
-      if (decision === 'accepted' && joinReq && parentTrip) {
-        const remaining = Math.max(0, parentTrip.availableSeats - joinReq.seatsRequested);
-        await supabase
-          .from('travel_requests')
-          .update({
-            available_seats: remaining,
-            status: remaining === 0 ? 'full' : parentTrip.status,
-          })
-          .eq('id', parentTrip.id)
-          .eq('creator_id', currentUser.id);
-      }
-
-      if (joinReq && parentTrip) {
-        await supabase.from('notifications').insert({
-          user_id: joinReq.requesterId,
-          title:
-            decision === 'accepted'
-              ? `Travel Buddy Accepted: ${parentTrip.destination}`
-              : `Travel Request Declined: ${parentTrip.destination}`,
-          body:
-            decision === 'accepted'
-              ? `${currentUser.fullName} accepted your seat request. Coordinator contact is now unlocked.`
-              : `${currentUser.fullName} declined your join request for ${parentTrip.travelDate}.`,
-          category: 'travel',
-          link_path: '/travel',
-        });
+      if (error) {
+        const errMsg = formatSupabaseWriteError(error.message, 'Failed to update join request.');
+        pushToast(errMsg, 'error');
+        return { ok: false, error: errMsg, persistedTo: 'supabase' };
       }
 
       await refreshSupabaseData(currentUser.id);
@@ -2464,7 +2906,11 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         .update({ status: 'cancelled' })
         .eq('id', travelRequestId)
         .eq('creator_id', currentUser.id);
-      if (error) return { ok: false, error: error.message, persistedTo: 'supabase' };
+      if (error) {
+        const errMsg = formatSupabaseWriteError(error.message, 'Failed to cancel travel request.');
+        pushToast(errMsg, 'error');
+        return { ok: false, error: errMsg, persistedTo: 'supabase' };
+      }
       await refreshSupabaseData(currentUser.id);
       pushToast('Travel request cancelled.', 'info');
       return { ok: true, persistedTo: 'supabase' };
@@ -2487,7 +2933,11 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         .delete()
         .eq('id', travelRequestId)
         .eq('creator_id', currentUser.id);
-      if (error) return { ok: false, error: error.message, persistedTo: 'supabase' };
+      if (error) {
+        const errMsg = formatSupabaseWriteError(error.message, 'Failed to delete travel request.');
+        pushToast(errMsg, 'error');
+        return { ok: false, error: errMsg, persistedTo: 'supabase' };
+      }
       await refreshSupabaseData(currentUser.id);
       pushToast('Travel request deleted.', 'info');
       return { ok: true, persistedTo: 'supabase' };
@@ -2513,7 +2963,9 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         trip_id: travelRequestId,
       });
       if (rpcError) {
-        return { ok: false, error: rpcError.message, persistedTo: 'supabase' };
+        const errMsg = formatSupabaseWriteError(rpcError.message, 'Failed to submit report.');
+        pushToast(errMsg, 'error');
+        return { ok: false, error: errMsg, persistedTo: 'supabase' };
       }
       await refreshSupabaseData(currentUser.id);
       pushToast('Report submitted for moderation review.', 'warning');
@@ -2537,20 +2989,17 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     if (recipientId === currentUser.id) return { ok: false, error: 'Cannot connect with yourself.', persistedTo: mode === 'supabase' ? 'supabase' : 'demo-local' };
 
     if (mode === 'supabase' && supabase) {
+      // notify_on_connection_event() DB trigger creates the notification safely.
       const { error } = await supabase.from('connections').insert({
         requester_id: currentUser.id,
         recipient_id: recipientId,
         message,
       });
-      if (error) return { ok: false, error: error.message, persistedTo: 'supabase' };
-
-      await supabase.from('notifications').insert({
-        user_id: recipientId,
-        title: `New Teammate Request from ${currentUser.fullName}`,
-        body: message || `${currentUser.fullName} wants to connect with you on Campus Connect.`,
-        category: 'community',
-        link_path: '/community',
-      });
+      if (error) {
+        const errMsg = formatSupabaseWriteError(error.message, 'Failed to send connection request.');
+        pushToast(errMsg, 'error');
+        return { ok: false, error: errMsg, persistedTo: 'supabase' };
+      }
 
       await refreshSupabaseData(currentUser.id);
       pushToast('Connection request sent.', 'success');
@@ -2760,6 +3209,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     authError,
     currentUser,
     isOrganizer,
+    isFaculty,
     globalSearch,
     setGlobalSearch,
     toasts,
@@ -2791,6 +3241,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     updateEvent,
     deleteEvent,
     toggleEventBookmark,
+    recordEventLinkClick,
     registerForEvent,
     cancelEventRegistration,
     updateRegistrationStatus,
@@ -2800,6 +3251,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     markLostFoundRecovered,
     deleteLostFoundReport,
     sendLostFoundMessage,
+    confirmLostItemFound,
     createMarketplaceListing,
     updateMarketplaceStatus,
     deleteMarketplaceListing,

@@ -24,6 +24,7 @@ export const NoticesPage: React.FC = () => {
   const [noticeCategory, setNoticeCategory] = useState<NoticeCategory>('official');
   const [targetDept, setTargetDept] = useState<string>('');
   const [isPinned, setIsPinned] = useState(false);
+  const [saving, setSaving] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
   const [deleteTargetId, setDeleteTargetId] = useState<string | null>(null);
 
@@ -67,6 +68,7 @@ export const NoticesPage: React.FC = () => {
       return;
     }
 
+    setSaving(true);
     const res = await createNotice({
       title: title.trim(),
       content: content.trim(),
@@ -75,6 +77,7 @@ export const NoticesPage: React.FC = () => {
       targetDomains: [],
       isPinned,
     });
+    setSaving(false);
 
     if (!res.ok) {
       setFormError(res.error || 'Failed to publish notice.');
@@ -188,9 +191,10 @@ export const NoticesPage: React.FC = () => {
             </label>
             <button
               type="submit"
-              className="rounded-lg bg-[#172554] px-5 py-2 text-xs font-semibold text-white hover:bg-blue-950"
+              disabled={saving}
+              className="rounded-lg bg-[#172554] px-5 py-2 text-xs font-semibold text-white hover:bg-blue-950 disabled:opacity-60"
             >
-              Publish Notice
+              {saving ? 'Publishing...' : 'Publish Notice'}
             </button>
           </div>
         </form>
@@ -281,8 +285,10 @@ export const NoticesPage: React.FC = () => {
         confirmLabel="Delete Notice"
         danger
         onCancel={() => setDeleteTargetId(null)}
-        onConfirm={() => {
-          if (deleteTargetId) void deleteNotice(deleteTargetId);
+        onConfirm={async () => {
+          if (deleteTargetId) {
+            await deleteNotice(deleteTargetId);
+          }
           setDeleteTargetId(null);
         }}
       />

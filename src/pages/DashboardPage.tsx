@@ -25,16 +25,16 @@ export const DashboardPage: React.FC = () => {
     loading,
     currentUser,
     isOrganizer,
+    isFaculty,
     events,
     notices,
     bookmarks,
-    registrations,
     marketplaceListings,
     lostFoundReports,
     travelRequests,
     notifications,
     toggleEventBookmark,
-    registerForEvent,
+    recordEventLinkClick,
   } = useApp();
 
   if (loading) {
@@ -75,7 +75,10 @@ export const DashboardPage: React.FC = () => {
     .slice(0, 3);
 
   const openTrips = travelRequests.filter((t) => t.status === 'open').slice(0, 3);
-  const unreadNotifications = notifications.filter((n) => !n.isRead);
+  const visibleNotifications = isFaculty
+    ? notifications.filter((n) => n.category !== 'lost_found' && n.category !== 'marketplace')
+    : notifications;
+  const unreadNotifications = visibleNotifications.filter((n) => !n.isRead);
 
   return (
     <div className="space-y-8">
@@ -108,20 +111,24 @@ export const DashboardPage: React.FC = () => {
               <Sparkles className="h-3.5 w-3.5" />
               Discover Events
             </Link>
-            <Link
-              to="/lost-found/new"
-              className="inline-flex items-center gap-2 rounded-lg border border-slate-200 bg-white px-3.5 py-2 text-xs font-semibold text-[#0F172A] hover:bg-slate-50 whitespace-nowrap"
-            >
-              <PackageSearch className="h-3.5 w-3.5 text-[#2563EB]" />
-              Report Lost/Found
-            </Link>
-            <Link
-              to="/marketplace/new"
-              className="inline-flex items-center gap-2 rounded-lg border border-slate-200 bg-white px-3.5 py-2 text-xs font-semibold text-[#0F172A] hover:bg-slate-50 whitespace-nowrap"
-            >
-              <ShoppingBag className="h-3.5 w-3.5 text-[#2563EB]" />
-              Sell / Share Item
-            </Link>
+            {!isFaculty && (
+              <>
+                <Link
+                  to="/lost-found/new"
+                  className="inline-flex items-center gap-2 rounded-lg border border-slate-200 bg-white px-3.5 py-2 text-xs font-semibold text-[#0F172A] hover:bg-slate-50 whitespace-nowrap"
+                >
+                  <PackageSearch className="h-3.5 w-3.5 text-[#2563EB]" />
+                  Report Lost/Found
+                </Link>
+                <Link
+                  to="/marketplace/new"
+                  className="inline-flex items-center gap-2 rounded-lg border border-slate-200 bg-white px-3.5 py-2 text-xs font-semibold text-[#0F172A] hover:bg-slate-50 whitespace-nowrap"
+                >
+                  <ShoppingBag className="h-3.5 w-3.5 text-[#2563EB]" />
+                  Sell / Share Item
+                </Link>
+              </>
+            )}
             <Link
               to="/travel/new"
               className="inline-flex items-center gap-2 rounded-lg border border-slate-200 bg-white px-3.5 py-2 text-xs font-semibold text-[#0F172A] hover:bg-slate-50 whitespace-nowrap"
@@ -155,14 +162,18 @@ export const DashboardPage: React.FC = () => {
             <Megaphone className="h-3.5 w-3.5 text-[#2563EB]" />
             Notice Board ({notices.length})
           </Link>
-          <Link to="/lost-found" className="inline-flex items-center gap-1.5 hover:text-[#2563EB]">
-            <PackageSearch className="h-3.5 w-3.5 text-[#2563EB]" />
-            Lost &amp; Found ({activeLostFound.length})
-          </Link>
-          <Link to="/marketplace" className="inline-flex items-center gap-1.5 hover:text-[#2563EB]">
-            <ShoppingBag className="h-3.5 w-3.5 text-[#2563EB]" />
-            Marketplace ({recentMarketplace.length})
-          </Link>
+          {!isFaculty && (
+            <>
+              <Link to="/lost-found" className="inline-flex items-center gap-1.5 hover:text-[#2563EB]">
+                <PackageSearch className="h-3.5 w-3.5 text-[#2563EB]" />
+                Lost &amp; Found ({activeLostFound.length})
+              </Link>
+              <Link to="/marketplace" className="inline-flex items-center gap-1.5 hover:text-[#2563EB]">
+                <ShoppingBag className="h-3.5 w-3.5 text-[#2563EB]" />
+                Marketplace ({recentMarketplace.length})
+              </Link>
+            </>
+          )}
           <Link to="/travel" className="inline-flex items-center gap-1.5 hover:text-[#2563EB]">
             <Car className="h-3.5 w-3.5 text-[#2563EB]" />
             Travel Buddy ({openTrips.length})
@@ -220,14 +231,9 @@ export const DashboardPage: React.FC = () => {
                 isBookmarked={bookmarks.some(
                   (b) => b.eventId === rec.event.id && b.studentId === currentUser?.id
                 )}
-                isRegistered={registrations.some(
-                  (r) =>
-                    r.eventId === rec.event.id &&
-                    r.studentId === currentUser?.id &&
-                    r.status !== 'cancelled'
-                )}
+                showRegistrationLink={!isFaculty}
                 onToggleBookmark={(id) => void toggleEventBookmark(id)}
-                onRegister={(evt) => void registerForEvent(evt.id)}
+                onRegistrationLinkClick={(id) => void recordEventLinkClick(id)}
               />
             ))}
           </div>
@@ -272,11 +278,11 @@ export const DashboardPage: React.FC = () => {
                 View all ({unreadNotifications.length} unread)
               </Link>
             </div>
-            {notifications.length === 0 ? (
+            {visibleNotifications.length === 0 ? (
               <p className="py-6 text-center text-sm text-[#64748B]">You are all caught up.</p>
             ) : (
               <div className="divide-y divide-slate-100">
-                {notifications.slice(0, 4).map((notif) => (
+                {visibleNotifications.slice(0, 4).map((notif) => (
                   <Link
                     key={notif.id}
                     to={notif.linkPath}
@@ -313,68 +319,68 @@ export const DashboardPage: React.FC = () => {
       </section>
 
       {/* Marketplace, Lost & Found, Travel Buddy Snapshot */}
-      <section className="grid gap-6 lg:grid-cols-3">
-        <div className="rounded-xl border border-slate-200 bg-white p-5">
-          <div className="flex items-center justify-between border-b border-slate-100 pb-3">
-            <h2 className="font-display text-base font-bold text-[#172554]">
-              Recent Marketplace
-            </h2>
-            <Link to="/marketplace" className="text-xs font-medium text-[#2563EB] hover:underline">
-              Browse
-            </Link>
-          </div>
-          <div className="divide-y divide-slate-100">
-            {recentMarketplace.map((item) => (
-              <Link
-                key={item.id}
-                to={`/marketplace/${item.id}`}
-                className="block py-3 hover:bg-slate-50/50"
-              >
-                <div className="flex items-center justify-between gap-2">
-                  <span className="truncate text-sm font-medium text-[#0F172A]">{item.title}</span>
-                  <span className="font-mono text-xs font-semibold text-[#172554] tabular-nums shrink-0">
-                    {item.listingType === 'free'
-                      ? 'Free'
-                      : item.listingType === 'exchange'
-                      ? 'Exchange'
-                      : `₹${item.price}`}
-                  </span>
-                </div>
-                <p className="mt-0.5 text-xs text-[#64748B]">
-                  {item.category} <span aria-hidden="true">·</span> {item.sellerName}
-                </p>
-              </Link>
-            ))}
-          </div>
-        </div>
-
-        <div className="rounded-xl border border-slate-200 bg-white p-5">
-          <div className="flex items-center justify-between border-b border-slate-100 pb-3">
-            <h2 className="font-display text-base font-bold text-[#172554]">
-              Recent Lost & Found
-            </h2>
-            <Link to="/lost-found" className="text-xs font-medium text-[#2563EB] hover:underline">
-              View All
-            </Link>
-          </div>
-          <div className="divide-y divide-slate-100">
-            {activeLostFound.map((rep) => (
-              <Link key={rep.id} to="/lost-found" className="block py-3 hover:bg-slate-50/50">
-                <div className="flex items-center justify-between gap-2">
-                  <span className="truncate text-sm font-medium text-[#0F172A]">{rep.itemName}</span>
-                  <span
-                    className={`text-xs font-semibold shrink-0 ${
-                      rep.reportType === 'lost' ? 'text-[#DC2626]' : 'text-[#16A34A]'
-                    }`}
+      <section className={`grid gap-6 ${isFaculty ? '' : 'lg:grid-cols-3'}`}>
+        {!isFaculty && (
+          <>
+            <div className="rounded-xl border border-slate-200 bg-white p-5">
+              <div className="flex items-center justify-between border-b border-slate-100 pb-3">
+                <h2 className="font-display text-base font-bold text-[#172554]">
+                  Recent Marketplace
+                </h2>
+                <Link to="/marketplace" className="text-xs font-medium text-[#2563EB] hover:underline">
+                  Browse
+                </Link>
+              </div>
+              <div className="divide-y divide-slate-100">
+                {recentMarketplace.map((item) => (
+                  <Link
+                    key={item.id}
+                    to={`/marketplace/${item.id}`}
+                    className="block py-3 hover:bg-slate-50/50"
                   >
-                    {rep.reportType === 'lost' ? 'Lost' : 'Found'}
-                  </span>
-                </div>
-                <p className="mt-0.5 truncate text-xs text-[#64748B]">{rep.location}</p>
-              </Link>
-            ))}
-          </div>
-        </div>
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="truncate text-sm font-medium text-[#0F172A]">{item.title}</span>
+                      <span className="font-mono text-xs font-semibold text-[#172554] tabular-nums shrink-0">
+                        {item.listingType === 'free' ? 'Free' : `₹${item.price}`}
+                      </span>
+                    </div>
+                    <p className="mt-0.5 text-xs text-[#64748B]">
+                      {item.category} <span aria-hidden="true">·</span> {item.sellerName}
+                    </p>
+                  </Link>
+                ))}
+              </div>
+            </div>
+
+            <div className="rounded-xl border border-slate-200 bg-white p-5">
+              <div className="flex items-center justify-between border-b border-slate-100 pb-3">
+                <h2 className="font-display text-base font-bold text-[#172554]">
+                  Recent Lost & Found
+                </h2>
+                <Link to="/lost-found" className="text-xs font-medium text-[#2563EB] hover:underline">
+                  View All
+                </Link>
+              </div>
+              <div className="divide-y divide-slate-100">
+                {activeLostFound.map((rep) => (
+                  <Link key={rep.id} to="/lost-found" className="block py-3 hover:bg-slate-50/50">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="truncate text-sm font-medium text-[#0F172A]">{rep.itemName}</span>
+                      <span
+                        className={`text-xs font-semibold shrink-0 ${
+                          rep.reportType === 'lost' ? 'text-[#DC2626]' : 'text-[#16A34A]'
+                        }`}
+                      >
+                        {rep.reportType === 'lost' ? 'Lost' : 'Found'}
+                      </span>
+                    </div>
+                    <p className="mt-0.5 truncate text-xs text-[#64748B]">{rep.location}</p>
+                  </Link>
+                ))}
+              </div>
+            </div>
+          </>
+        )}
 
         <div className="rounded-xl border border-slate-200 bg-white p-5">
           <div className="flex items-center justify-between border-b border-slate-100 pb-3">

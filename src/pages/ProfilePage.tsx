@@ -1,5 +1,6 @@
-import React, { useMemo, useState } from 'react';
-import { Check, Globe, Mail, MapPin, Plus, Trash2, Upload, X } from 'lucide-react';
+import React, { useEffect, useMemo, useState } from 'react';
+import { Check, CheckCircle2, Globe, Mail, MapPin, Plus, Trash2, Upload, X } from 'lucide-react';
+import { DomainSelector } from '../components/ui/DomainSelector';
 import { ErrorBanner } from '../components/ui/StateViews';
 import {
   ALL_CAMPUS_DEPARTMENT,
@@ -12,6 +13,7 @@ import {
   TARGET_AUDIENCE_OPTIONS,
   TECHNICAL_DOMAINS,
   TYPICAL_EVENT_FORMATS,
+  USER_GENDER_OPTIONS,
   formatDepartmentWithCode,
   inferIdentityFromRajagiriEmail,
   inferOrganizerTypeFromEmail,
@@ -20,7 +22,7 @@ import {
 } from '../constants/campus';
 import { useApp } from '../context/AppContext';
 import { uploadCampusImage } from '../lib/supabase';
-import { OrganizerType, StudentProject, TechnicalDomain } from '../types/campus';
+import { GenderOption, OrganizerType, StudentProject, TechnicalDomain } from '../types/campus';
 import { normalizeExternalUrlInput } from '../utils/recommendations';
 
 export const ProfilePage: React.FC = () => {
@@ -47,6 +49,7 @@ export const ProfilePage: React.FC = () => {
       (isOrganizerAccount ? ALL_CAMPUS_DEPARTMENT : ENGINEERING_DEPARTMENTS[0])
   );
   const [semester, setSemester] = useState(currentUser?.semester || 1);
+  const [gender, setGender] = useState<GenderOption | ''>(currentUser?.gender ?? '');
   const [designation, setDesignation] = useState(currentUser?.designation ?? '');
   const [facultyAdvisorEmail, setFacultyAdvisorEmail] = useState(
     currentUser?.facultyAdvisorEmail ?? ''
@@ -64,9 +67,7 @@ export const ProfilePage: React.FC = () => {
   const [websiteUrl, setWebsiteUrl] = useState(currentUser?.websiteUrl ?? '');
 
   const [bio, setBio] = useState(currentUser?.bio ?? '');
-  const [domains, setDomains] = useState<TechnicalDomain[]>(
-    currentUser?.technicalDomains ?? []
-  );
+  const [domains, setDomains] = useState<TechnicalDomain[]>(currentUser?.technicalDomains ?? []);
   const [skillsText, setSkillsText] = useState(currentUser?.skills.join(', ') ?? '');
   const [interestsText, setInterestsText] = useState(currentUser?.interests.join(', ') ?? '');
   const [expertiseText, setExpertiseText] = useState(currentUser?.expertise.join(', ') ?? '');
@@ -79,7 +80,16 @@ export const ProfilePage: React.FC = () => {
   const [newProjSummary, setNewProjSummary] = useState('');
   const [newProjStack, setNewProjStack] = useState('');
   const [saving, setSaving] = useState(false);
+  const [saved, setSaved] = useState(false);
   const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    setGender(currentUser?.gender ?? '');
+  }, [currentUser?.id, currentUser?.gender]);
+
+  useEffect(() => {
+    setDomains(currentUser?.technicalDomains ?? []);
+  }, [currentUser?.id, currentUser?.technicalDomains]);
 
   const handleAvatarUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -93,10 +103,6 @@ export const ProfilePage: React.FC = () => {
       return;
     }
     setAvatarUrl(res.url);
-  };
-
-  const toggleDomain = (d: TechnicalDomain) => {
-    setDomains((prev) => (prev.includes(d) ? prev.filter((x) => x !== d) : [...prev, d]));
   };
 
   const toggleFormat = (fmt: string) => {
@@ -133,6 +139,7 @@ export const ProfilePage: React.FC = () => {
   const handleSave = async (e: React.FormEvent) => {
     e.preventDefault();
     setError(null);
+    setSaved(false);
     if (fullName.trim().length < 2) {
       setError(
         isOrganizerAccount
@@ -179,6 +186,7 @@ export const ProfilePage: React.FC = () => {
         fullName: fullName.trim(),
         department,
         semester: 8,
+        gender: gender || undefined,
         designation: designation.trim(),
         facultyAdvisorEmail:
           organizerType === 'student_club'
@@ -199,6 +207,8 @@ export const ProfilePage: React.FC = () => {
       setSaving(false);
       if (!res.ok) {
         setError(res.error || 'Could not save organizer profile.');
+      } else {
+        setSaved(true);
       }
       return;
     }
@@ -214,6 +224,7 @@ export const ProfilePage: React.FC = () => {
       fullName: fullName.trim(),
       department,
       semester,
+      gender: gender || undefined,
       avatarUrl: avatarUrl || undefined,
       bio: bio.trim(),
       technicalDomains: domains,
@@ -227,6 +238,8 @@ export const ProfilePage: React.FC = () => {
 
     if (!res.ok) {
       setError(res.error || 'Could not save profile.');
+    } else {
+      setSaved(true);
     }
   };
 
@@ -253,6 +266,12 @@ export const ProfilePage: React.FC = () => {
         </div>
 
         {error && <ErrorBanner message={error} onDismiss={() => setError(null)} />}
+        {saved && (
+          <div className="flex items-center gap-2 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm font-medium text-[#16A34A]">
+            <CheckCircle2 className="h-4 w-4 shrink-0" />
+            Profile saved successfully.
+          </div>
+        )}
 
         <form
           onSubmit={handleSave}
@@ -386,6 +405,25 @@ export const ProfilePage: React.FC = () => {
                 className="mt-1.5 w-full rounded-lg border border-slate-300 px-3.5 py-2.5 text-sm"
               />
             </div>
+
+            <div className="sm:col-span-2">
+              <label htmlFor="org-profile-gender" className="block text-sm font-medium text-[#0F172A]">
+                Gender (Optional — for Travel Buddy companion eligibility)
+              </label>
+              <select
+                id="org-profile-gender"
+                value={gender}
+                onChange={(e) => setGender(e.target.value as GenderOption | '')}
+                className="mt-1.5 w-full rounded-lg border border-slate-300 bg-white px-3.5 py-2.5 text-sm"
+              >
+                <option value="">Not specified</option>
+                {USER_GENDER_OPTIONS.map((opt) => (
+                  <option key={opt.value} value={opt.value}>
+                    {opt.label}
+                  </option>
+                ))}
+              </select>
+            </div>
           </div>
 
           <div className="grid gap-4 border-t border-slate-100 pt-5 sm:grid-cols-2">
@@ -441,31 +479,20 @@ export const ProfilePage: React.FC = () => {
           </div>
 
           <div className="space-y-4 border-t border-slate-100 pt-5">
-            <div>
-              <span className="block text-sm font-medium text-[#0F172A]">
-                Organizer Focus Domains ({domains.length})
-              </span>
-              <div className="mt-2 grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
-                {[...TECHNICAL_DOMAINS, ...CAMPUS_NON_TECH_DOMAINS].map((dom) => {
-                  const active = domains.includes(dom);
-                  return (
-                    <button
-                      key={dom}
-                      type="button"
-                      onClick={() => toggleDomain(dom)}
-                      className={`flex items-center justify-between rounded-lg border px-3 py-2 text-left text-xs font-medium ${
-                        active
-                          ? 'border-[#2563EB] bg-[#2563EB]/10 text-[#172554]'
-                          : 'border-slate-200 text-[#64748B]'
-                      }`}
-                    >
-                      <span className="pr-2">{dom}</span>
-                      {active && <Check className="h-3.5 w-3.5 shrink-0 text-[#2563EB]" />}
-                    </button>
-                  );
-                })}
-              </div>
-            </div>
+            <DomainSelector
+              title="Organizer Focus Domains"
+              sections={[
+                { label: 'Engineering & Technical Domains', domains: TECHNICAL_DOMAINS },
+                {
+                  label: 'Campus, Cultural, Sports & Career Categories',
+                  domains: CAMPUS_NON_TECH_DOMAINS,
+                },
+              ]}
+              selectedDomains={domains}
+              onChange={setDomains}
+              inputId="org-profile-other-domain"
+              otherPlaceholder="Enter custom domain & click + (e.g., Cloud Computing, Debate)"
+            />
 
             <div>
               <span className="block text-sm font-medium text-[#0F172A]">
@@ -570,6 +597,12 @@ export const ProfilePage: React.FC = () => {
       </div>
 
       {error && <ErrorBanner message={error} onDismiss={() => setError(null)} />}
+      {saved && (
+        <div className="flex items-center gap-2 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm font-medium text-[#16A34A]">
+          <CheckCircle2 className="h-4 w-4 shrink-0" />
+          Profile saved successfully.
+        </div>
+      )}
 
       <form onSubmit={handleSave} className="space-y-6 rounded-2xl border border-slate-200 bg-white p-6 sm:p-8">
         <div className="flex flex-wrap items-center gap-4 border-b border-slate-100 pb-5">
@@ -651,6 +684,24 @@ export const ProfilePage: React.FC = () => {
               ))}
             </select>
           </div>
+          <div className="sm:col-span-2">
+            <label htmlFor="student-profile-gender" className="block text-sm font-medium text-[#0F172A]">
+              Gender (used for Travel Buddy companion requirements)
+            </label>
+            <select
+              id="student-profile-gender"
+              value={gender}
+              onChange={(e) => setGender(e.target.value as GenderOption | '')}
+              className="mt-1.5 w-full rounded-lg border border-slate-300 bg-white px-3.5 py-2.5 text-sm"
+            >
+              <option value="">Not specified</option>
+              {USER_GENDER_OPTIONS.map((opt) => (
+                <option key={opt.value} value={opt.value}>
+                  {opt.label}
+                </option>
+              ))}
+            </select>
+          </div>
         </div>
 
         <div>
@@ -663,31 +714,14 @@ export const ProfilePage: React.FC = () => {
           />
         </div>
 
-        <div>
-          <span className="block text-sm font-medium text-[#0F172A]">
-            Selected Technical Domains ({domains.length})
-          </span>
-          <div className="mt-2 grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
-            {TECHNICAL_DOMAINS.map((dom) => {
-              const active = domains.includes(dom);
-              return (
-                <button
-                  key={dom}
-                  type="button"
-                  onClick={() => toggleDomain(dom)}
-                  className={`flex items-center justify-between rounded-lg border px-3 py-2 text-left text-xs font-medium ${
-                    active
-                      ? 'border-[#2563EB] bg-[#2563EB]/10 text-[#172554]'
-                      : 'border-slate-200 text-[#64748B]'
-                  }`}
-                >
-                  <span className="pr-2">{dom}</span>
-                  {active && <Check className="h-3.5 w-3.5 shrink-0 text-[#2563EB]" />}
-                </button>
-              );
-            })}
-          </div>
-        </div>
+        <DomainSelector
+          title="Selected Technical Domains"
+          sections={[{ domains: TECHNICAL_DOMAINS }]}
+          selectedDomains={domains}
+          onChange={setDomains}
+          inputId="student-profile-other-domain"
+          otherPlaceholder="Enter custom domain & click + (e.g., Cloud Native, Game Dev)"
+        />
 
         <div className="grid gap-4 sm:grid-cols-3">
           <div>

@@ -18,19 +18,17 @@ export const EventsPage: React.FC = () => {
   const {
     currentUser,
     isOrganizer,
+    isFaculty,
     events,
     notices,
     bookmarks,
-    registrations,
     globalSearch,
     toggleEventBookmark,
-    registerForEvent,
+    recordEventLinkClick,
   } = useApp();
 
   const [tab, setTab] = useState<'events' | 'notices'>('events');
-  const [viewScope, setViewScope] = useState<'recommended' | 'all' | 'bookmarked' | 'registered'>(
-    'recommended'
-  );
+  const [viewScope, setViewScope] = useState<'recommended' | 'all' | 'bookmarked'>('recommended');
   const [search, setSearch] = useState(globalSearch);
   const [domainFilter, setDomainFilter] = useState<string>('all');
   const [categoryFilter, setCategoryFilter] = useState<string>('all');
@@ -38,6 +36,22 @@ export const EventsPage: React.FC = () => {
   const [timeFilter, setTimeFilter] = useState<'upcoming' | 'completed' | 'all'>('upcoming');
   const [sortBy, setSortBy] = useState<'match' | 'soonest' | 'deadline' | 'popular'>('match');
   const [eligibleOnly, setEligibleOnly] = useState(false);
+
+  const allDomainOptions = useMemo(() => {
+    const map = new Map<string, string>();
+    for (const d of ORGANIZER_FOCUS_DOMAINS) {
+      map.set(d.toLowerCase(), d);
+    }
+    for (const ev of events) {
+      for (const d of ev.domains) {
+        const trimmed = d.trim();
+        if (trimmed && !map.has(trimmed.toLowerCase())) {
+          map.set(trimmed.toLowerCase(), trimmed);
+        }
+      }
+    }
+    return Array.from(map.values());
+  }, [events]);
 
   const ranked = useMemo(() => {
     const visible = events.filter((e) => e.status === 'published' || e.status === 'completed');
@@ -58,24 +72,16 @@ export const EventsPage: React.FC = () => {
       ) {
         return false;
       }
-      if (
-        viewScope === 'registered' &&
-        !registrations.some(
-          (r) =>
-            r.eventId === event.id &&
-            r.studentId === currentUser?.id &&
-            r.status !== 'cancelled'
-        )
-      ) {
-        return false;
-      }
 
       if (query) {
         const hay = `${event.title} ${event.description} ${event.venue} ${event.domains.join(' ')}`.toLowerCase();
         if (!hay.includes(query)) return false;
       }
 
-      if (domainFilter !== 'all' && !event.domains.includes(domainFilter as never)) {
+      if (
+        domainFilter !== 'all' &&
+        !event.domains.some((d) => d.trim().toLowerCase() === domainFilter.toLowerCase())
+      ) {
         return false;
       }
 
@@ -126,7 +132,7 @@ export const EventsPage: React.FC = () => {
         );
       }
       if (effectiveSort === 'popular') {
-        return b.event.registrationCount - a.event.registrationCount;
+        return b.event.registrationLinkClicks - a.event.registrationLinkClicks;
       }
       if (b.score !== a.score) return b.score - a.score;
       return new Date(a.event.startAt).getTime() - new Date(b.event.startAt).getTime();
@@ -143,7 +149,6 @@ export const EventsPage: React.FC = () => {
     sortBy,
     eligibleOnly,
     bookmarks,
-    registrations,
     currentUser,
   ]);
 
@@ -243,17 +248,6 @@ export const EventsPage: React.FC = () => {
                 >
                   Bookmarked
                 </button>
-                <button
-                  type="button"
-                  onClick={() => setViewScope('registered')}
-                  className={`rounded-md px-3 py-1.5 text-xs font-semibold transition-colors ${
-                    viewScope === 'registered'
-                      ? 'bg-white text-[#172554] shadow-sm'
-                      : 'text-[#64748B]'
-                  }`}
-                >
-                  My Registrations
-                </button>
               </div>
 
               <div className="relative w-full lg:max-w-xs">
@@ -276,7 +270,7 @@ export const EventsPage: React.FC = () => {
                 className="rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs font-medium text-[#0F172A] focus:border-[#2563EB] focus:outline-none"
               >
                 <option value="all">All Event &amp; Campus Domains</option>
-                {ORGANIZER_FOCUS_DOMAINS.map((d) => (
+                {allDomainOptions.map((d) => (
                   <option key={d} value={d}>
                     {d}
                   </option>
@@ -334,7 +328,7 @@ export const EventsPage: React.FC = () => {
                   <option value="match">Best Match</option>
                   <option value="soonest">Soonest Date</option>
                   <option value="deadline">Deadline Soon</option>
-                  <option value="popular">Most Registered</option>
+                  <option value="popular">Most Clicked</option>
                 </select>
               </div>
             </div>
@@ -405,14 +399,9 @@ export const EventsPage: React.FC = () => {
                   isBookmarked={bookmarks.some(
                     (b) => b.eventId === rec.event.id && b.studentId === currentUser?.id
                   )}
-                  isRegistered={registrations.some(
-                    (r) =>
-                      r.eventId === rec.event.id &&
-                      r.studentId === currentUser?.id &&
-                      r.status !== 'cancelled'
-                  )}
+                  showRegistrationLink={!isFaculty}
                   onToggleBookmark={(id) => void toggleEventBookmark(id)}
-                  onRegister={(evt) => void registerForEvent(evt.id)}
+                  onRegistrationLinkClick={(id) => void recordEventLinkClick(id)}
                 />
               ))}
             </div>

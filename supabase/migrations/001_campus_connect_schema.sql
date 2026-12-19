@@ -1582,14 +1582,26 @@ begin
 
   if found and rep.reporter_id <> new.sender_id then
     select full_name into sender_name from public.profiles where id = new.sender_id;
-    insert into public.notifications (user_id, title, body, category, link_path)
-    values (
-      rep.reporter_id,
-      'New Lost & Found Message: ' || rep.item_name,
-      coalesce(sender_name, 'A student') || ' sent a protected handover message.',
-      'lost_found',
-      '/lost-found'
-    );
+    if new.message like '[FOUND_IT_CONFIRMED]%' then
+      insert into public.notifications (user_id, title, body, category, link_path)
+      values (
+        rep.reporter_id,
+        'Item Found Confirmation: ' || rep.item_name,
+        coalesce(sender_name, 'A student') || ' confirmed finding your item. ' ||
+          replace(btrim(substring(new.message from length('[FOUND_IT_CONFIRMED]') + 1)), E'\n', ' · '),
+        'lost_found',
+        '/lost-found'
+      );
+    else
+      insert into public.notifications (user_id, title, body, category, link_path)
+      values (
+        rep.reporter_id,
+        'New Lost & Found Message: ' || rep.item_name,
+        coalesce(sender_name, 'A student') || ' sent a protected handover message.',
+        'lost_found',
+        '/lost-found'
+      );
+    end if;
   end if;
 
   return new;

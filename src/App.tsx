@@ -95,6 +95,21 @@ const RequireOrganizer: React.FC<{ children: React.ReactNode }> = ({ children })
   return <>{children}</>;
 };
 
+const DisallowFaculty: React.FC<{ children: React.ReactNode }> = ({ children }) => {
+  const { isFaculty, loading } = useApp();
+  if (loading) {
+    return (
+      <div className="mx-auto max-w-4xl p-6">
+        <LoadingSkeleton rows={3} />
+      </div>
+    );
+  }
+  if (isFaculty) {
+    return <Navigate to="/dashboard" replace />;
+  }
+  return <>{children}</>;
+};
+
 export default function App() {
   return (
     <AppProvider>
@@ -123,11 +138,46 @@ export default function App() {
             <Route path="/events" element={<EventsPage />} />
             <Route path="/events/:eventId" element={<EventDetailsPage />} />
             <Route path="/notices" element={<NoticesPage />} />
-            <Route path="/lost-found" element={<LostFoundPage />} />
-            <Route path="/lost-found/new" element={<CreateLostFoundPage />} />
-            <Route path="/marketplace" element={<MarketplacePage />} />
-            <Route path="/marketplace/new" element={<CreateMarketplacePage />} />
-            <Route path="/marketplace/:listingId" element={<MarketplaceDetailsPage />} />
+            <Route
+              path="/lost-found"
+              element={
+                <DisallowFaculty>
+                  <LostFoundPage />
+                </DisallowFaculty>
+              }
+            />
+            <Route
+              path="/lost-found/new"
+              element={
+                <DisallowFaculty>
+                  <CreateLostFoundPage />
+                </DisallowFaculty>
+              }
+            />
+            <Route
+              path="/marketplace"
+              element={
+                <DisallowFaculty>
+                  <MarketplacePage />
+                </DisallowFaculty>
+              }
+            />
+            <Route
+              path="/marketplace/new"
+              element={
+                <DisallowFaculty>
+                  <CreateMarketplacePage />
+                </DisallowFaculty>
+              }
+            />
+            <Route
+              path="/marketplace/:listingId"
+              element={
+                <DisallowFaculty>
+                  <MarketplaceDetailsPage />
+                </DisallowFaculty>
+              }
+            />
             <Route path="/travel" element={<TravelBuddyPage />} />
             <Route path="/travel/new" element={<CreateTravelPage />} />
             <Route path="/profile" element={<ProfilePage />} />

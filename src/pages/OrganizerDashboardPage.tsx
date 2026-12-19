@@ -2,41 +2,37 @@ import React, { useState } from 'react';
 import { Link } from 'react-router-dom';
 import {
   CalendarPlus,
-  CheckCircle2,
   Edit3,
+  ExternalLink,
   Megaphone,
+  MousePointerClick,
   Trash2,
-  Users,
-  XCircle,
 } from 'lucide-react';
 import { ConfirmDialog, EmptyState } from '../components/ui/StateViews';
 import { useApp } from '../context/AppContext';
-import { formatDateTime } from '../utils/recommendations';
+import { formatDateTime, getSafeExternalUrl } from '../utils/recommendations';
 
 export const OrganizerDashboardPage: React.FC = () => {
   const {
     mode,
     currentUser,
     events,
-    registrations,
     notices,
     updateEvent,
     deleteEvent,
-    updateRegistrationStatus,
   } = useApp();
 
   const [selectedEventId, setSelectedEventId] = useState<string | null>(
     events[0]?.id ?? null
   );
   const [deleteId, setDeleteId] = useState<string | null>(null);
+  const [busyEventId, setBusyEventId] = useState<string | null>(null);
 
   const selectedEvent = events.find((e) => e.id === selectedEventId) ?? events[0];
-  const eventRegistrations = registrations.filter(
-    (r) => r.eventId === selectedEvent?.id
-  );
 
-  const totalRegs = registrations.filter((r) => r.status !== 'cancelled').length;
+  const totalClicks = events.reduce((sum, evt) => sum + evt.registrationLinkClicks, 0);
   const publishedCount = events.filter((e) => e.status === 'published').length;
+  const selectedLinkUrl = getSafeExternalUrl(selectedEvent?.externalRegistrationUrl);
 
   return (
     <div className="space-y-6">
@@ -47,7 +43,7 @@ export const OrganizerDashboardPage: React.FC = () => {
             Organizer Dashboard
           </h1>
           <p className="mt-1 text-sm text-[#64748B]">
-            Create campus events, publish official notices, and manage attendee rosters.
+            Create campus events, publish official notices, and track registration link clicks.
           </p>
         </div>
 
@@ -78,9 +74,9 @@ export const OrganizerDashboardPage: React.FC = () => {
           </p>
         </div>
         <div className="rounded-xl border border-slate-200 bg-white p-5">
-          <p className="text-xs font-medium text-[#64748B]">Active Registrations</p>
+          <p className="text-xs font-medium text-[#64748B]">Registration Link Clicks</p>
           <p className="mt-1 font-mono text-2xl font-bold text-[#172554] tabular-nums">
-            {totalRegs}
+            {totalClicks}
           </p>
         </div>
         <div className="rounded-xl border border-slate-200 bg-white p-5">
@@ -115,7 +111,7 @@ export const OrganizerDashboardPage: React.FC = () => {
                   <th className="px-5 py-3">Event</th>
                   <th className="px-4 py-3">Schedule</th>
                   <th className="px-4 py-3">Status</th>
-                  <th className="px-4 py-3 text-right">Registrations</th>
+                  <th className="px-4 py-3 text-right">Link Clicks</th>
                   <th className="px-5 py-3 text-right">Actions</th>
                 </tr>
               </thead>
@@ -160,8 +156,7 @@ export const OrganizerDashboardPage: React.FC = () => {
                         </span>
                       </td>
                       <td className="px-4 py-3.5 text-right font-mono text-xs font-semibold text-[#0F172A] tabular-nums">
-                        {evt.registrationCount}
-                        {evt.maxCapacity ? ` / ${evt.maxCapacity}` : ''}
+                        {evt.registrationLinkClicks}
                       </td>
                       <td className="px-5 py-3.5 text-right whitespace-nowrap">
                         {canManage ? (
@@ -176,25 +171,36 @@ export const OrganizerDashboardPage: React.FC = () => {
                             {evt.status === 'published' ? (
                               <button
                                 type="button"
-                                onClick={() => void updateEvent(evt.id, { status: 'cancelled' })}
-                                className="rounded-md border border-amber-200 px-2.5 py-1 text-xs font-medium text-amber-800 hover:bg-amber-50"
+                                disabled={busyEventId === evt.id}
+                                onClick={async () => {
+                                  setBusyEventId(evt.id);
+                                  await updateEvent(evt.id, { status: 'cancelled' });
+                                  setBusyEventId(null);
+                                }}
+                                className="rounded-md border border-amber-200 px-2.5 py-1 text-xs font-medium text-amber-800 hover:bg-amber-50 disabled:opacity-60"
                               >
                                 Cancel
                               </button>
                             ) : (
                               <button
                                 type="button"
-                                onClick={() => void updateEvent(evt.id, { status: 'published' })}
-                                className="rounded-md border border-green-200 px-2.5 py-1 text-xs font-medium text-[#16A34A] hover:bg-green-50"
+                                disabled={busyEventId === evt.id}
+                                onClick={async () => {
+                                  setBusyEventId(evt.id);
+                                  await updateEvent(evt.id, { status: 'published' });
+                                  setBusyEventId(null);
+                                }}
+                                className="rounded-md border border-green-200 px-2.5 py-1 text-xs font-medium text-[#16A34A] hover:bg-green-50 disabled:opacity-60"
                               >
                                 Publish
                               </button>
                             )}
                             <button
                               type="button"
+                              disabled={busyEventId === evt.id}
                               onClick={() => setDeleteId(evt.id)}
                               aria-label={`Delete ${evt.title}`}
-                              className="rounded-md border border-slate-200 p-1.5 text-slate-400 hover:border-red-200 hover:text-[#DC2626]"
+                              className="rounded-md border border-slate-200 p-1.5 text-slate-400 hover:border-red-200 hover:text-[#DC2626] disabled:opacity-60"
                             >
                               <Trash2 className="h-3.5 w-3.5" />
                             </button>
@@ -212,77 +218,69 @@ export const OrganizerDashboardPage: React.FC = () => {
         )}
       </div>
 
-      {/* Registration & Attendance Roster */}
+      {/* Registration Link Analytics */}
       {selectedEvent && (
         <div className="rounded-xl border border-slate-200 bg-white p-5">
-          <div className="flex items-center justify-between border-b border-slate-100 pb-3">
+          <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 pb-3">
             <div className="flex items-center gap-2">
-              <Users className="h-4 w-4 text-[#2563EB]" />
+              <MousePointerClick className="h-4 w-4 text-[#2563EB]" />
               <h2 className="font-display text-base font-semibold text-[#172554]">
-                Registrations for {selectedEvent.title}
+                Registration Link Activity: {selectedEvent.title}
               </h2>
             </div>
-            <span className="font-mono text-xs text-[#64748B] tabular-nums">
-              {eventRegistrations.length} record(s)
+            <span className="font-mono text-xs font-semibold text-[#172554] tabular-nums">
+              {selectedEvent.registrationLinkClicks}{' '}
+              {selectedEvent.registrationLinkClicks === 1 ? 'click' : 'clicks'}
             </span>
           </div>
 
-          {eventRegistrations.length === 0 ? (
-            <p className="py-6 text-center text-sm text-[#64748B]">
-              No student registrations recorded for this event yet.
-            </p>
-          ) : (
-            <div className="mt-3 divide-y divide-slate-100">
-              {eventRegistrations.map((reg) => (
-                <div
-                  key={reg.id}
-                  className="flex flex-col justify-between gap-3 py-3 sm:flex-row sm:items-center"
+          <div className="mt-4 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+            <div className="min-w-0">
+              <p className="text-xs font-medium text-[#64748B]">Active Registration Link</p>
+              {selectedLinkUrl ? (
+                <a
+                  href={selectedLinkUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="mt-1 inline-flex items-center gap-1.5 text-sm font-medium text-[#2563EB] hover:underline break-all"
                 >
-                  <div>
-                    <p className="text-sm font-semibold text-[#0F172A]">
-                      {reg.studentName || 'Student'}
-                    </p>
-                    <p className="text-xs text-[#64748B]">
-                      {reg.studentDepartment || 'Engineering'} <span aria-hidden="true">·</span>{' '}
-                      Sem {reg.studentSemester ?? 1} <span aria-hidden="true">·</span> Status:{' '}
-                      <span className="font-semibold capitalize text-[#172554]">{reg.status}</span>
-                    </p>
-                  </div>
-
-                  <div className="flex items-center gap-2">
-                    <button
-                      type="button"
-                      onClick={() => void updateRegistrationStatus(reg.id, 'attended')}
-                      className="inline-flex items-center gap-1 rounded-lg border border-green-200 bg-green-50 px-3 py-1.5 text-xs font-medium text-[#16A34A] hover:bg-green-100"
-                    >
-                      <CheckCircle2 className="h-3.5 w-3.5" />
-                      Mark Attended
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => void updateRegistrationStatus(reg.id, 'cancelled')}
-                      className="inline-flex items-center gap-1 rounded-lg border border-slate-200 px-3 py-1.5 text-xs font-medium text-[#64748B] hover:bg-slate-50"
-                    >
-                      <XCircle className="h-3.5 w-3.5" />
-                      Cancel
-                    </button>
-                  </div>
-                </div>
-              ))}
+                  {selectedLinkUrl}
+                  <ExternalLink className="h-3.5 w-3.5 shrink-0" />
+                </a>
+              ) : (
+                <p className="mt-1 text-sm text-[#64748B]">
+                  No registration link configured yet. Edit the event to attach a registration URL.
+                </p>
+              )}
             </div>
-          )}
+
+            {(mode === 'demo' || !selectedEvent.isDemo) &&
+              (selectedEvent.organizerId === currentUser?.id || currentUser?.role === 'admin') && (
+                <Link
+                  to={`/organizer/events/${selectedEvent.id}/edit`}
+                  className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 px-3.5 py-2 text-xs font-semibold text-[#172554] hover:bg-slate-50 shrink-0"
+                >
+                  <Edit3 className="h-3.5 w-3.5" />
+                  Update Event Link
+                </Link>
+              )}
+          </div>
         </div>
       )}
 
       <ConfirmDialog
         open={Boolean(deleteId)}
         title="Delete this event permanently?"
-        description="All associated event bookmarks and registration records will be removed."
+        description="All associated event bookmarks and event records will be removed."
         confirmLabel="Delete Event"
         danger
         onCancel={() => setDeleteId(null)}
-        onConfirm={() => {
-          if (deleteId) void deleteEvent(deleteId);
+        onConfirm={async () => {
+          if (deleteId) {
+            setBusyEventId(deleteId);
+            await deleteEvent(deleteId);
+            setBusyEventId(null);
+          }
           setDeleteId(null);
         }}
       />

@@ -3,7 +3,13 @@ import {
   EVEN_SEMESTERS,
   normalizeDepartmentName,
 } from '../constants/campus';
-import { CampusEvent, EventRecommendation, LostFoundReport, Profile } from '../types/campus';
+import {
+  CampusEvent,
+  EventRecommendation,
+  LostFoundReport,
+  Profile,
+  TravelRequest,
+} from '../types/campus';
 
 /**
  * Validates external URLs so untrusted links cannot execute javascript: or data: URIs.
@@ -78,8 +84,9 @@ export function calculateEventRecommendation(
   let score = 0;
   const reasons: string[] = [];
 
+  const userDomainSet = new Set(profile.technicalDomains.map((d) => d.trim().toLowerCase()));
   const matchedDomains = event.domains.filter((domain) =>
-    profile.technicalDomains.includes(domain)
+    userDomainSet.has(domain.trim().toLowerCase())
   );
   if (matchedDomains.length > 0) {
     score += matchedDomains.length * 40;
@@ -225,4 +232,64 @@ export function findPotentialLostFoundMatches(
     })
     .filter((item) => item.confidence >= 40)
     .sort((a, b) => b.confidence - a.confidence);
+}
+
+export interface TravelEligibilityResult {
+  eligible: boolean;
+  isOwner: boolean;
+  reasons: string[];
+  needsGenderProfile: boolean;
+}
+
+export function evaluateTravelEligibility(
+  trip: TravelRequest,
+  profile: Profile | null
+): TravelEligibilityResult {
+  if (!profile) {
+    return {
+      eligible: false,
+      isOwner: false,
+      reasons: ['Sign in with a verified Rajagiri campus account to request seats.'],
+      needsGenderProfile: false,
+    };
+  }
+
+  if (trip.creatorId === profile.id) {
+    return {
+      eligible: true,
+      isOwner: true,
+      reasons: [],
+      needsGenderProfile: false,
+    };
+  }
+
+  const reasons: string[] = [];
+  let needsGenderProfile = false;
+
+  if (trip.genderPreference === 'female_only') {
+    if (!profile.gender || profile.gender === 'prefer_not_to_say') {
+      needsGenderProfile = true;
+      reasons.push(
+        'Female companions only — set your gender in Profile to verify eligibility'
+      );
+    } else if (profile.gender !== 'female') {
+      reasons.push('Female travel companions only');
+    }
+  } else if (trip.genderPreference === 'male_only') {
+    if (!profile.gender || profile.gender === 'prefer_not_to_say') {
+      needsGenderProfile = true;
+      reasons.push(
+        'Male companions only — set your gender in Profile to verify eligibility'
+      );
+    } else if (profile.gender !== 'male') {
+      reasons.push('Male travel companions only');
+    }
+  }
+
+  return {
+    eligible: reasons.length === 0,
+    isOwner: false,
+    reasons,
+    needsGenderProfile,
+  };
 }

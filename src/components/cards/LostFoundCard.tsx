@@ -1,20 +1,32 @@
 import React, { useState } from 'react';
-import { MapPin, SearchCheck } from 'lucide-react';
+import { CheckCircle2, MapPin, SearchCheck } from 'lucide-react';
 import { LostFoundReport } from '../../types/campus';
 import { formatDateTime } from '../../utils/recommendations';
 
 interface LostFoundCardProps {
   report: LostFoundReport;
   matchCount?: number;
+  currentUserId?: string;
+  foundConfirmationCount?: number;
   onSelect: (report: LostFoundReport) => void;
+  onFoundIt?: (report: LostFoundReport) => void;
 }
 
 export const LostFoundCard: React.FC<LostFoundCardProps> = ({
   report,
   matchCount = 0,
+  currentUserId,
+  foundConfirmationCount = 0,
   onSelect,
+  onFoundIt,
 }) => {
   const [imgError, setImgError] = useState(false);
+  const canConfirmFound =
+    report.reportType === 'lost' &&
+    report.status === 'active' &&
+    Boolean(currentUserId) &&
+    report.reporterId !== currentUserId;
+  const isOwner = Boolean(currentUserId) && report.reporterId === currentUserId;
 
   return (
     <article className="flex flex-col overflow-hidden rounded-xl border border-slate-200 bg-white transition-colors hover:border-slate-300">
@@ -50,8 +62,17 @@ export const LostFoundCard: React.FC<LostFoundCardProps> = ({
         </h3>
         <p className="mt-1.5 line-clamp-2 text-sm text-[#64748B]">{report.description}</p>
 
+        {foundConfirmationCount > 0 && report.reportType === 'lost' && (
+          <p className="mt-2.5 inline-flex items-center gap-1.5 text-xs font-semibold text-[#16A34A]">
+            <CheckCircle2 className="h-3.5 w-3.5 shrink-0" />
+            {isOwner
+              ? `${foundConfirmationCount} finder confirmation${foundConfirmationCount > 1 ? 's' : ''} — view contact & note`
+              : 'You confirmed finding this item'}
+          </p>
+        )}
+
         {matchCount > 0 && report.status === 'active' && (
-          <p className="mt-2.5 inline-flex items-center gap-1.5 text-xs font-medium text-[#2563EB]">
+          <p className="mt-2 inline-flex items-center gap-1.5 text-xs font-medium text-[#2563EB]">
             <SearchCheck className="h-3.5 w-3.5 shrink-0 text-[#06B6D4]" />
             {matchCount} potential {report.reportType === 'lost' ? 'found' : 'lost'} match
             {matchCount > 1 ? 'es' : ''} detected
@@ -73,7 +94,17 @@ export const LostFoundCard: React.FC<LostFoundCardProps> = ({
           </p>
         </div>
 
-        <div className="mt-4 flex justify-end">
+        <div className="mt-4 flex flex-wrap items-center justify-end gap-2">
+          {canConfirmFound && onFoundIt && (
+            <button
+              type="button"
+              onClick={() => onFoundIt(report)}
+              className="inline-flex items-center gap-1.5 rounded-lg bg-[#16A34A] px-3.5 py-1.5 text-xs font-semibold text-white transition-colors hover:bg-green-700"
+            >
+              <CheckCircle2 className="h-3.5 w-3.5" />
+              Found It
+            </button>
+          )}
           <button
             type="button"
             onClick={() => onSelect(report)}

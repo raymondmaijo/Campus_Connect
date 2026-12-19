@@ -16,8 +16,6 @@ export const MarketplaceCard: React.FC<MarketplaceCardProps> = ({ listing, onSel
   const priceDisplay =
     listing.listingType === 'free'
       ? 'Free'
-      : listing.listingType === 'exchange'
-      ? 'Exchange'
       : `₹${listing.price.toLocaleString('en-IN')}`;
 
   return (

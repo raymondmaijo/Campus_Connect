@@ -56,6 +56,12 @@ export const CreateLostFoundPage: React.FC = () => {
       return;
     }
 
+    const parsedIncident = new Date(incidentAt);
+    if (!incidentAt || Number.isNaN(parsedIncident.getTime())) {
+      setError('Please select a valid date and time for the incident.');
+      return;
+    }
+
     setSaving(true);
     const res = await createLostFoundReport({
       reportType,
@@ -63,7 +69,7 @@ export const CreateLostFoundPage: React.FC = () => {
       description: description.trim(),
       category,
       location: location.trim(),
-      incidentAt: new Date(incidentAt).toISOString(),
+      incidentAt: parsedIncident.toISOString(),
       imageUrl: imageUrl || undefined,
       contactChannel: 'Protected In-App Relay',
     });

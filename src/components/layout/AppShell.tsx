@@ -34,6 +34,7 @@ export const AppShell: React.FC = () => {
   const {
     currentUser,
     isOrganizer,
+    isFaculty,
     notifications,
     globalSearch,
     setGlobalSearch,
@@ -44,15 +45,26 @@ export const AppShell: React.FC = () => {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [profileMenuOpen, setProfileMenuOpen] = useState(false);
 
-  const unreadCount = notifications.filter((n) => !n.isRead).length;
+  const visibleNotifications = isFaculty
+    ? notifications.filter((n) => n.category !== 'lost_found' && n.category !== 'marketplace')
+    : notifications;
+  const unreadCount = visibleNotifications.filter((n) => !n.isRead).length;
   const identity = inferIdentityFromRajagiriEmail(currentUser?.email ?? '', currentUser?.fullName);
 
   const navItems: NavItem[] = [
-    { to: '/dashboard', label: 'Student Dashboard', icon: LayoutDashboard },
+    {
+      to: '/dashboard',
+      label: isFaculty ? 'Faculty Dashboard' : isOrganizer ? 'Organizer Hub' : 'Student Dashboard',
+      icon: LayoutDashboard,
+    },
     { to: '/events', label: 'Events Discovery', icon: CalendarDays },
     { to: '/notices', label: 'Notice Board', icon: Megaphone },
-    { to: '/lost-found', label: 'Lost & Found', icon: PackageSearch },
-    { to: '/marketplace', label: 'Marketplace', icon: ShoppingBag },
+    ...(!isFaculty
+      ? [
+          { to: '/lost-found', label: 'Lost & Found', icon: PackageSearch },
+          { to: '/marketplace', label: 'Marketplace', icon: ShoppingBag },
+        ]
+      : []),
     { to: '/travel', label: 'Travel Buddy', icon: Car },
     { to: '/profile', label: isOrganizer ? 'Organizer Profile' : 'Student Profile', icon: UserCircle },
     { to: '/notifications', label: 'Notifications', icon: Bell, badge: unreadCount },
@@ -224,7 +236,9 @@ export const AppShell: React.FC = () => {
                   type="search"
                   value={globalSearch}
                   onChange={(e) => setGlobalSearch(e.target.value)}
-                  placeholder="Search events, notices, items..."
+                  placeholder={
+                    isFaculty ? 'Search events, notices...' : 'Search events, notices, items...'
+                  }
                   aria-label="Search campus"
                   className="w-full rounded-lg border border-slate-200 bg-[#F8FAFC] py-2 pl-9 pr-3 text-sm text-[#0F172A] placeholder:text-[#64748B] focus:border-[#2563EB] focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#2563EB]/20"
                 />

@@ -354,7 +354,7 @@ export async function uploadCampusImage(
           url: '',
           storageMode: 'supabase',
           error:
-            'Supabase Storage bucket "campus-media" does not exist yet. Run Section 13 of 001_campus_connect_schema.sql in your Supabase SQL Editor.',
+            'Supabase Storage bucket "campus-media" does not exist yet. Run supabase/campus_connect_complete_migration.sql in your Supabase SQL Editor.',
         };
       }
       if (/row-level security|policy|unauthorized/i.test(msg)) {
@@ -362,7 +362,7 @@ export async function uploadCampusImage(
           url: '',
           storageMode: 'supabase',
           error:
-            'Storage upload blocked by RLS policy. Run Section 13 of 001_campus_connect_schema.sql in your Supabase SQL Editor.',
+            'Storage upload blocked by RLS policy. Run supabase/campus_connect_complete_migration.sql in your Supabase SQL Editor.',
         };
       }
       return { url: '', storageMode: 'supabase', error: msg };

@@ -18,7 +18,6 @@ export const MarketplaceDetailsPage: React.FC = () => {
   } = useApp();
 
   const [message, setMessage] = useState('');
-  const [offeredItem, setOfferedItem] = useState('');
   const [confirmDeleteOpen, setConfirmDeleteOpen] = useState(false);
 
   const listing = marketplaceListings.find((l) => l.id === listingId);
@@ -46,21 +45,14 @@ export const MarketplaceDetailsPage: React.FC = () => {
   const handleInquiry = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!message.trim()) return;
-    const inquiryType =
-      listing.listingType === 'free'
-        ? 'claim'
-        : listing.listingType === 'exchange'
-        ? 'exchange'
-        : 'buy';
+    const inquiryType = listing.listingType === 'free' ? 'claim' : 'buy';
     const res = await createMarketplaceInquiry({
       listingId: listing.id,
       inquiryType,
       message: message.trim(),
-      offeredItem: offeredItem.trim() || undefined,
     });
     if (res.ok) {
       setMessage('');
-      setOfferedItem('');
     }
   };
 
@@ -93,8 +85,6 @@ export const MarketplaceDetailsPage: React.FC = () => {
           <span className="font-mono text-2xl font-bold text-[#172554] tabular-nums">
             {listing.listingType === 'free'
               ? 'Free'
-              : listing.listingType === 'exchange'
-              ? 'Exchange'
               : `₹${listing.price.toLocaleString('en-IN')}`}
           </span>
         </div>
@@ -124,12 +114,6 @@ export const MarketplaceDetailsPage: React.FC = () => {
             {listing.description}
           </p>
         </div>
-
-        {listing.exchangeFor && (
-          <div className="rounded-xl bg-[#F8FAFC] p-4 text-sm text-[#0F172A]">
-            <strong>Preferred Exchange:</strong> {listing.exchangeFor}
-          </div>
-        )}
 
         {listing.category === 'Event Tickets' && (
           <div className="rounded-xl border border-amber-200 bg-amber-50 p-4 text-xs text-amber-900">
@@ -178,14 +162,11 @@ export const MarketplaceDetailsPage: React.FC = () => {
             {inquiries.length > 0 && (
               <div className="space-y-2 pt-2">
                 <p className="text-xs font-semibold text-[#0F172A]">
-                  Buyer / Exchange Inquiries ({inquiries.length})
+                  Buyer Inquiries ({inquiries.length})
                 </p>
                 {inquiries.map((inq) => (
                   <div key={inq.id} className="rounded-lg bg-[#F8FAFC] p-3 text-xs">
                     <p className="font-semibold text-[#0F172A]">{inq.buyerName}</p>
-                    {inq.offeredItem && (
-                      <p className="text-[#2563EB]">Offered in exchange: {inq.offeredItem}</p>
-                    )}
                     <p className="mt-1 text-[#64748B]">{inq.message}</p>
                   </div>
                 ))}
@@ -195,21 +176,8 @@ export const MarketplaceDetailsPage: React.FC = () => {
         ) : (
           <form onSubmit={handleInquiry} className="border-t border-slate-200 pt-5 space-y-3">
             <h2 className="font-display text-base font-semibold text-[#172554]">
-              {listing.listingType === 'exchange'
-                ? 'Propose an Exchange'
-                : listing.listingType === 'free'
-                ? 'Request Free Item'
-                : 'Contact Seller'}
+              {listing.listingType === 'free' ? 'Request Free Item' : 'Contact Seller'}
             </h2>
-            {listing.listingType === 'exchange' && (
-              <input
-                type="text"
-                value={offeredItem}
-                onChange={(e) => setOfferedItem(e.target.value)}
-                placeholder="What item are you offering in exchange?"
-                className="w-full rounded-lg border border-slate-300 px-3.5 py-2 text-sm"
-              />
-            )}
             <textarea
               rows={3}
               value={message}
