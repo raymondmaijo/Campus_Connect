@@ -26,7 +26,7 @@ export const DomainSelector: React.FC<DomainSelectorProps> = ({
   selectedDomains,
   onChange,
   inputId = 'other-domain-input',
-  otherPlaceholder = 'Enter a custom domain, then click + (e.g., Cloud Computing)',
+  otherPlaceholder = 'Type a topic and tap +',
   columnsClassName = 'sm:grid-cols-2 lg:grid-cols-3',
 }) => {
   const allPresets = sections.flatMap((s) => s.domains);
@@ -98,18 +98,22 @@ export const DomainSelector: React.FC<DomainSelectorProps> = ({
 
   return (
     <div>
-      <span className="block text-sm font-medium text-[#0F172A]">
+      <span className="block text-[15px] font-medium text-[#1F1A0F] dark:text-[#FAF3E0]">
         {title} ({selectedDomains.length} selected)
       </span>
-      {helperText && <p className="mt-0.5 text-xs text-[#64748B]">{helperText}</p>}
+      {helperText && (
+        <p className="mt-0.5 text-sm text-[#6F6A5C] dark:text-[#B6A98D]">{helperText}</p>
+      )}
 
-      <div className="mt-2.5 space-y-3">
+      <div className="mt-3 space-y-3">
         {sections.map((section, idx) => {
           const isLastSection = idx === sections.length - 1;
           return (
             <div key={section.label ?? idx}>
               {section.label && (
-                <p className="mb-2 text-xs font-medium text-[#64748B]">{section.label}</p>
+                <p className="mb-2 text-sm font-medium text-[#6F6A5C] dark:text-[#B6A98D]">
+                  {section.label}
+                </p>
               )}
               <div className={`grid gap-2 ${columnsClassName}`}>
                 {section.domains.map((dom) => {
@@ -121,14 +125,14 @@ export const DomainSelector: React.FC<DomainSelectorProps> = ({
                       key={dom}
                       type="button"
                       onClick={() => togglePreset(dom)}
-                      className={`flex items-center justify-between rounded-lg border px-3 py-2 text-left text-xs font-medium transition-colors ${
+                      className={`flex min-h-[44px] items-center justify-between rounded-xl border px-3.5 py-2 text-left text-sm font-medium transition-colors ${
                         active
-                          ? 'border-[#2563EB] bg-[#2563EB]/10 text-[#172554]'
-                          : 'border-slate-200 bg-white text-[#64748B] hover:border-slate-300 hover:text-[#0F172A]'
+                          ? 'border-[#FFC107] bg-[#FFF3C4] text-[#4A3300] dark:border-[#FFC107] dark:bg-[#FFC107]/25 dark:text-[#FAF3E0]'
+                          : 'border-[#F0E8D0] bg-white text-[#6F6A5C] hover:bg-[#FFFBF0] hover:text-[#1F1A0F] dark:border-[#3A2F1C] dark:bg-[#1B160C] dark:text-[#B6A98D] dark:hover:text-[#F0E8D0]'
                       }`}
                     >
                       <span className="pr-2">{dom}</span>
-                      {active && <Check className="h-3.5 w-3.5 shrink-0 text-[#2563EB]" />}
+                      {active && <Check className="h-4 w-4 shrink-0 text-[#4A3300] dark:text-[#FFC107]" />}
                     </button>
                   );
                 })}
@@ -137,17 +141,17 @@ export const DomainSelector: React.FC<DomainSelectorProps> = ({
                   <button
                     type="button"
                     onClick={handleOtherToggle}
-                    className={`flex items-center justify-between rounded-lg border px-3 py-2 text-left text-xs font-medium transition-colors ${
+                    className={`flex min-h-[44px] items-center justify-between rounded-xl border px-3.5 py-2 text-left text-sm font-medium transition-colors ${
                       otherOpen || customDomains.length > 0
-                        ? 'border-[#2563EB] bg-[#2563EB]/10 text-[#172554]'
-                        : 'border-slate-200 bg-white text-[#64748B] hover:border-slate-300 hover:text-[#0F172A]'
+                        ? 'border-[#FFC107] bg-[#FFF3C4] text-[#4A3300] dark:border-[#FFC107] dark:bg-[#FFC107]/25 dark:text-[#FAF3E0]'
+                        : 'border-[#F0E8D0] bg-white text-[#6F6A5C] hover:bg-[#FFFBF0] hover:text-[#1F1A0F] dark:border-[#3A2F1C] dark:bg-[#1B160C] dark:text-[#B6A98D] dark:hover:text-[#F0E8D0]'
                     }`}
                   >
-                    <span className="pr-2">Other (Add Custom)</span>
+                    <span className="pr-2">Other</span>
                     {otherOpen || customDomains.length > 0 ? (
-                      <Check className="h-3.5 w-3.5 shrink-0 text-[#2563EB]" />
+                      <Check className="h-4 w-4 shrink-0 text-[#4A3300] dark:text-[#FFC107]" />
                     ) : (
-                      <Plus className="h-3.5 w-3.5 shrink-0 text-[#64748B]" />
+                      <Plus className="h-4 w-4 shrink-0 text-[#4A3300]" />
                     )}
                   </button>
                 )}
@@ -158,12 +162,12 @@ export const DomainSelector: React.FC<DomainSelectorProps> = ({
       </div>
 
       {otherOpen && (
-        <div className="mt-3 rounded-xl border border-slate-200 bg-[#F8FAFC] p-3.5 space-y-3">
+        <div className="mt-3 rounded-2xl border border-[#F0E8D0] bg-[#FFFBF0] p-3.5 space-y-3 dark:border-[#3A2F1C] dark:bg-[#1B160C]">
           <div>
-            <label htmlFor={inputId} className="block text-xs font-semibold text-[#0F172A]">
-              Add Other Domain(s)
+            <label htmlFor={inputId} className="block text-sm font-medium text-[#1F1A0F] dark:text-[#FAF3E0]">
+              Add other topics
             </label>
-            <div className="mt-1.5 flex items-center gap-2">
+            <div className="mt-2 flex items-center gap-2">
               <input
                 ref={inputRef}
                 id={inputId}
@@ -178,23 +182,21 @@ export const DomainSelector: React.FC<DomainSelectorProps> = ({
                 }}
                 onBlur={() => addDraftDomains(false)}
                 placeholder={otherPlaceholder}
-                className="flex-1 rounded-lg border border-slate-300 bg-white px-3.5 py-2 text-sm text-[#0F172A] focus:border-[#2563EB] focus:outline-none"
+                className="min-h-[44px] flex-1 rounded-full border border-[#F0E8D0] bg-white px-4 py-2 text-[15px] text-[#1F1A0F] placeholder:text-[#6F6A5C] focus:border-[#4A3300] focus:outline-none dark:border-[#3A2F1C] dark:bg-[#261F12] dark:text-[#FAF3E0]"
               />
               <button
                 type="button"
                 onMouseDown={(e) => e.preventDefault()}
                 onClick={() => addDraftDomains(true)}
-                aria-label="Add custom domain"
-                title="Add custom domain"
-                className="inline-flex h-[38px] shrink-0 items-center justify-center gap-1 rounded-lg bg-[#2563EB] px-3.5 text-sm font-semibold text-white transition-colors hover:bg-blue-700"
+                aria-label="Add topic"
+                title="Add topic"
+                className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-[#FFC107] text-[#3B2A00] transition-colors hover:bg-[#E59F00] dark:bg-[#FFC107] dark:text-[#3B2A00]"
               >
-                <Plus className="h-4 w-4" />
-                <span className="hidden sm:inline text-xs">Add</span>
+                <Plus className="h-5 w-5" />
               </button>
             </div>
-            <p className="mt-1 text-[11px] text-[#64748B]">
-              Click <span className="font-semibold text-[#172554]">+</span> (or press Enter) to add
-              as many custom domains as you want.
+            <p className="mt-1.5 text-xs text-[#6F6A5C] dark:text-[#B6A98D]">
+              Tap + or press Enter to add as many as you want.
             </p>
           </div>
 
@@ -203,14 +205,14 @@ export const DomainSelector: React.FC<DomainSelectorProps> = ({
               {customDomains.map((custom) => (
                 <span
                   key={custom}
-                  className="inline-flex items-center gap-1.5 rounded-lg border border-[#2563EB]/30 bg-white px-2.5 py-1 text-xs font-medium text-[#172554]"
+                  className="inline-flex items-center gap-1.5 rounded-full bg-[#FFF3C4] px-3 py-1 text-sm font-medium text-[#4A3300] dark:bg-[#FFC107]/25 dark:text-[#FAF3E0]"
                 >
                   {custom}
                   <button
                     type="button"
                     onClick={() => removeCustomDomain(custom)}
                     aria-label={`Remove ${custom}`}
-                    className="rounded p-0.5 text-slate-400 hover:bg-slate-100 hover:text-[#DC2626]"
+                    className="rounded-full p-0.5 text-[#4A3300]/70 hover:text-[#EA0038] dark:text-[#FAF3E0]/70"
                   >
                     <X className="h-3.5 w-3.5" />
                   </button>

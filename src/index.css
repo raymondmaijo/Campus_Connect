@@ -1,31 +1,60 @@
 @import "tailwindcss";
 
-@theme {
-  --font-display: "Plus Jakarta Sans", ui-sans-serif, system-ui, sans-serif;
-  --font-sans: "DM Sans", ui-sans-serif, system-ui, sans-serif;
-  --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
+@custom-variant dark (&:where(.dark, .dark *));
 
-  --color-navy-950: #172554;
-  --color-brand-600: #2563EB;
-  --color-cyan-500: #06B6D4;
-  --color-canvas: #F8FAFC;
+@theme {
+  --font-display: "DM Sans", ui-sans-serif, system-ui, -apple-system, sans-serif;
+  --font-sans: "DM Sans", ui-sans-serif, system-ui, -apple-system, sans-serif;
+  --font-mono: "DM Sans", ui-sans-serif, system-ui, -apple-system, sans-serif;
+
+  --color-wa-green: #FFC107;
+  --color-wa-accent: #E59F00;
+  --color-wa-teal: #4A3300;
+  --color-wa-teal-mid: #4A3300;
+  --color-wa-light: #FFF3C4;
+  --color-wa-bg: #FFFBF0;
+  --color-wa-surface: #FFFFFF;
+  --color-wa-ink: #1F1A0F;
+  --color-wa-muted: #6F6A5C;
+  --color-wa-divider: #F0E8D0;
+  --color-wa-red: #EA0038;
+  --color-wa-amber: #F5A623;
+  --color-wa-blue: #4A3300;
+
+  /* Map legacy semantic tokens so nothing drifts back to blue/navy */
+  --color-navy-950: #4A3300;
+  --color-brand-600: #4A3300;
+  --color-cyan-500: #FFC107;
+  --color-canvas: #FFFBF0;
   --color-surface: #FFFFFF;
-  --color-ink: #0F172A;
-  --color-muted: #64748B;
-  --color-success: #16A34A;
-  --color-warning: #F59E0B;
-  --color-danger: #DC2626;
+  --color-ink: #1F1A0F;
+  --color-muted: #6F6A5C;
+  --color-success: #FFC107;
+  --color-warning: #F5A623;
+  --color-danger: #EA0038;
 }
 
 @layer base {
   html {
     font-family: var(--font-sans);
-    background-color: #F8FAFC;
-    color: #0F172A;
+    font-size: 16px;
+    background-color: #FFFBF0;
+    color: #1F1A0F;
   }
 
-  h1, h2, h3, h4, .font-display {
-    font-family: var(--font-display);
+  html.dark {
+    background-color: #1B160C;
+    color: #FAF3E0;
+  }
+
+  body {
+    font-family: var(--font-sans);
+    font-size: 16px;
+    line-height: 1.45;
+  }
+
+  h1, h2, h3, h4, .font-display, .font-mono {
+    font-family: var(--font-sans);
   }
 
   .tabular-nums {

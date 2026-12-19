@@ -52,6 +52,7 @@ import {
 } from '../constants/campus';
 import { evaluateTravelEligibility } from '../utils/recommendations';
 import { formatFoundConfirmationMessage } from '../utils/lostFound';
+import { maskMobileNumber, normalizeMobileNumber } from '../utils/phone';
 
 const DEMO_STORAGE_KEY = 'campus_connect_demo_state_v5';
 const EVENT_LINK_CLICKS_KEY = 'campus_connect_event_link_clicks_v1';
@@ -173,6 +174,7 @@ interface AppContextValue {
   missingEnvVars: string[];
   loading: boolean;
   authError: string | null;
+  isPasswordRecovery: boolean;
   currentUser: Profile | null;
   isOrganizer: boolean;
   isFaculty: boolean;
@@ -210,6 +212,8 @@ interface AppContextValue {
   signInDemo: (preset: 'student' | 'organizer' | 'new-student') => void;
   signOut: () => Promise<void>;
   resetDemoWorkspace: () => void;
+  requestPasswordReset: (email: string) => Promise<ActionResult>;
+  updatePassword: (newPassword: string) => Promise<ActionResult>;
 
   // Profile & Onboarding
   updateProfile: (updates: Partial<Profile>) => Promise<ActionResult>;
@@ -341,6 +345,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
   const [loading, setLoading] = useState<boolean>(true);
   const [authError, setAuthError] = useState<string | null>(null);
+  const [isPasswordRecovery, setIsPasswordRecovery] = useState<boolean>(false);
   const [globalSearch, setGlobalSearch] = useState('');
   const [toasts, setToasts] = useState<ToastMessage[]>([]);
   const [localEventClicks, setLocalEventClicks] = useState<Record<string, number>>(() =>
@@ -458,6 +463,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
           id: string;
           email?: string | null;
           email_confirmed_at?: string | null;
+          phone?: string | null;
+          phone_confirmed_at?: string | null;
           user_metadata?: Record<string, unknown>;
         } | null;
         accessToken?: string | null;
@@ -494,7 +501,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
           userId
             ? supabase.from('event_bookmarks').select('*').eq('student_id', userId)
             : Promise.resolve({ data: [], error: null }),
-          supabase.from('notices').select('*').order('is_pinned', { ascending: false }).order('created_at', { ascending: false }),
+          supabase.from('notices').select('*').order('created_at', { ascending: false }),
           supabase.from('lost_found_reports').select('*').order('created_at', { ascending: false }),
           supabase.from('lost_found_messages').select('*').order('created_at', { ascending: true }),
           supabase.from('marketplace_listings').select('*').order('created_at', { ascending: false }),
@@ -636,6 +643,37 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
           }
         }
 
+        if (userId && resolvedCurrentUser) {
+          let phoneNumber = resolvedCurrentUser.phoneNumber;
+
+          try {
+            const { data: legacyPhone, error: legacyErr } = await supabase.rpc(
+              'get_my_private_phone'
+            );
+            if (!legacyErr && typeof legacyPhone === 'string' && legacyPhone.trim()) {
+              phoneNumber = legacyPhone.trim();
+            }
+          } catch {
+            // Optional RPC before migration is run
+          }
+
+          const authObj = options?.authUser ?? null;
+          if (!phoneNumber && authObj?.phone) {
+            const authNorm = normalizeMobileNumber(authObj.phone);
+            if (authNorm.valid) {
+              phoneNumber = authNorm.e164;
+            }
+          }
+
+          resolvedCurrentUser = {
+            ...resolvedCurrentUser,
+            phoneNumber,
+          };
+          profileMap.set(resolvedCurrentUser.id, resolvedCurrentUser);
+          const idx = mappedProfiles.findIndex((p) => p.id === resolvedCurrentUser!.id);
+          if (idx >= 0) mappedProfiles[idx] = resolvedCurrentUser;
+        }
+
         if (resolvedCurrentUser && coreTableErrors.length === 0) {
           setAuthError(null);
         }
@@ -725,6 +763,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
               externalRegistrationUrl: e.external_registration_url
                 ? String(e.external_registration_url)
                 : undefined,
+              contactPhone: e.contact_phone ? String(e.contact_phone) : undefined,
               maxCapacity: e.max_capacity ? Number(e.max_capacity) : undefined,
               registrationLinkClicks: hasDbClicks
                 ? Number(e.registration_link_clicks)
@@ -764,7 +803,6 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
                 normalizeDepartmentName(d)
               ),
               targetDomains: (n.target_domains as TechnicalDomain[]) ?? [],
-              isPinned: Boolean(n.is_pinned),
               expiresAt: n.expires_at ? String(n.expires_at) : undefined,
               createdAt: String(n.created_at),
               isDemo: false,
@@ -784,6 +822,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
             location: String(r.location ?? ''),
             incidentAt: String(r.incident_at),
             imageUrl: r.image_url ? String(r.image_url) : undefined,
+            contactPhone: r.contact_phone ? String(r.contact_phone) : undefined,
             contactChannel: String(r.contact_channel ?? 'Protected In-App Relay'),
             status: (r.status as LostFoundReport['status']) ?? 'active',
             expiresAt: String(r.expires_at),
@@ -822,6 +861,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
               listingType,
               price: Number(m.price ?? 0),
               imageUrls: (m.image_urls as string[]) ?? [],
+              contactPhone: m.contact_phone ? String(m.contact_phone) : undefined,
               status: (m.status as MarketplaceListing['status']) ?? 'available',
               organizerRulesAcknowledged: Boolean(m.organizer_rules_acknowledged),
               createdAt: String(m.created_at),
@@ -857,13 +897,18 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
                 ? (rawGenderPref as TravelGenderPreference)
                 : 'any';
 
+            const contactPhone = t.contact_phone ? String(t.contact_phone) : undefined;
+            const creatorEmail = creator?.email ?? 'In-app contact unlocked';
             return {
               id: String(t.id),
               creatorId: String(t.creator_id),
               creatorName: creator?.fullName ?? 'Student',
               creatorDepartment: creator?.department ?? '',
-              creatorContactMasked: 'Accepted buddies only',
-              creatorContactUnlocked: creator?.email ?? 'In-app contact unlocked',
+              creatorContactMasked: contactPhone
+                ? maskMobileNumber(contactPhone)
+                : 'Accepted buddies only',
+              creatorContactUnlocked: contactPhone ? `${contactPhone} · ${creatorEmail}` : creatorEmail,
+              contactPhone,
               startingLocation: String(t.starting_location ?? ''),
               destination: String(t.destination ?? ''),
               travelDate: String(t.travel_date ?? ''),
@@ -982,6 +1027,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
           id: string;
           email?: string | null;
           email_confirmed_at?: string | null;
+          phone?: string | null;
+          phone_confirmed_at?: string | null;
           user_metadata?: Record<string, unknown>;
         } | null,
         accessToken: string | null,
@@ -1021,6 +1068,9 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
       const { data: authSub } = client.auth.onAuthStateChange((event, session) => {
         if (event === 'INITIAL_SESSION') return;
+        if (event === 'PASSWORD_RECOVERY') {
+          setIsPasswordRecovery(true);
+        }
         void handleSessionUser(
           session?.user ?? null,
           session?.access_token ?? null,
@@ -1514,6 +1564,65 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     pushToast('Demo workspace restored to default campus dataset.', 'info');
   };
 
+  const requestPasswordReset = async (email: string): Promise<ActionResult> => {
+    const emailCheck = parseRajagiriEmailRole(email);
+    if (!emailCheck.valid) {
+      return {
+        ok: false,
+        error: emailCheck.error || 'Enter a valid official Rajagiri email ID.',
+        persistedTo: mode === 'supabase' ? 'supabase' : 'demo-local',
+      };
+    }
+
+    if (mode === 'supabase' && supabase) {
+      const { error } = await supabase.auth.resetPasswordForEmail(emailCheck.normalizedEmail, {
+        redirectTo: `${window.location.origin}/reset-password`,
+      });
+      if (error) {
+        return { ok: false, error: error.message, persistedTo: 'supabase' };
+      }
+      pushToast('Password reset link sent to your Rajagiri email.', 'success');
+      return { ok: true, persistedTo: 'supabase' };
+    }
+
+    const exists = demoState.profiles.some(
+      (p) => p.email.toLowerCase() === emailCheck.normalizedEmail
+    );
+    if (!exists) {
+      return {
+        ok: false,
+        error: 'No account found with that email in Demo Mode.',
+        persistedTo: 'demo-local',
+      };
+    }
+    pushToast('Demo Mode: password reset simulated (no email sent).', 'info');
+    return { ok: true, persistedTo: 'demo-local' };
+  };
+
+  const updatePassword = async (newPassword: string): Promise<ActionResult> => {
+    if (newPassword.length < 8) {
+      return {
+        ok: false,
+        error: 'Password must be at least 8 characters long.',
+        persistedTo: mode === 'supabase' ? 'supabase' : 'demo-local',
+      };
+    }
+
+    if (mode === 'supabase' && supabase) {
+      const { error } = await supabase.auth.updateUser({ password: newPassword });
+      if (error) {
+        return { ok: false, error: error.message, persistedTo: 'supabase' };
+      }
+      setIsPasswordRecovery(false);
+      pushToast('Password updated successfully.', 'success');
+      return { ok: true, persistedTo: 'supabase' };
+    }
+
+    setIsPasswordRecovery(false);
+    pushToast('Password updated (Demo Mode).', 'success');
+    return { ok: true, persistedTo: 'demo-local' };
+  };
+
   // --------------------------------------------------------------------------
   // PROFILE
   // --------------------------------------------------------------------------
@@ -1635,6 +1744,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
           target_semesters: sanitizedPayload.targetSemesters,
           eligibility: sanitizedPayload.eligibility,
           external_registration_url: sanitizedPayload.externalRegistrationUrl ?? null,
+          contact_phone: sanitizedPayload.contactPhone ?? '',
           max_capacity: sanitizedPayload.maxCapacity ?? null,
           status: sanitizedPayload.status,
         })
@@ -1752,6 +1862,9 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       }
       if ('externalRegistrationUrl' in sanitizedUpdates) {
         updatePayload.external_registration_url = sanitizedUpdates.externalRegistrationUrl || null;
+      }
+      if ('contactPhone' in sanitizedUpdates) {
+        updatePayload.contact_phone = sanitizedUpdates.contactPhone || '';
       }
       if ('maxCapacity' in sanitizedUpdates) {
         updatePayload.max_capacity = sanitizedUpdates.maxCapacity ?? null;
@@ -2166,7 +2279,6 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
           is_verified_official: isOfficial,
           target_departments: payload.targetDepartments,
           target_domains: payload.targetDomains,
-          is_pinned: payload.isPinned,
           expires_at: payload.expiresAt ?? null,
         })
         .select()
@@ -2266,6 +2378,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
           location: payload.location,
           incident_at: payload.incidentAt,
           image_url: payload.imageUrl ?? null,
+          contact_phone: payload.contactPhone ?? '',
           contact_channel: payload.contactChannel,
           expires_at: expiresAt,
         })
@@ -2541,6 +2654,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
           listing_type: payload.listingType,
           price: payload.listingType === 'sell' ? payload.price : 0,
           image_urls: payload.imageUrls,
+          contact_phone: payload.contactPhone ?? '',
           organizer_rules_acknowledged: Boolean(payload.organizerRulesAcknowledged),
         })
         .select()
@@ -2724,6 +2838,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
           available_seats: payload.availableSeats,
           gender_preference: safeGenderPref,
           companion_requirements: safeCompanionReq,
+          contact_phone: payload.contactPhone ?? '',
           notes: payload.notes,
         })
         .select()
@@ -2742,12 +2857,17 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
           ...payload,
           genderPreference: safeGenderPref,
           companionRequirements: safeCompanionReq || undefined,
+          contactPhone: payload.contactPhone,
           id: String(data.id),
           creatorId: currentUser.id,
           creatorName: currentUser.fullName,
           creatorDepartment: currentUser.department,
-          creatorContactMasked: 'Accepted buddies only',
-          creatorContactUnlocked: currentUser.email,
+          creatorContactMasked: payload.contactPhone
+            ? maskMobileNumber(payload.contactPhone)
+            : 'Accepted buddies only',
+          creatorContactUnlocked: payload.contactPhone
+            ? `${payload.contactPhone} · ${currentUser.email}`
+            : currentUser.email,
           status: 'open',
           flaggedCount: 0,
           createdAt: String(data.created_at),
@@ -2759,12 +2879,17 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       ...payload,
       genderPreference: safeGenderPref,
       companionRequirements: safeCompanionReq || undefined,
+      contactPhone: payload.contactPhone,
       id: `trv-${crypto.randomUUID().slice(0, 8)}`,
       creatorId: currentUser.id,
       creatorName: currentUser.fullName,
       creatorDepartment: currentUser.department || 'Engineering',
-      creatorContactMasked: 'Accepted buddies only',
-      creatorContactUnlocked: `${currentUser.email} (Unlocked for accepted companions)`,
+      creatorContactMasked: payload.contactPhone
+        ? maskMobileNumber(payload.contactPhone)
+        : 'Accepted buddies only',
+      creatorContactUnlocked: payload.contactPhone
+        ? `${payload.contactPhone} · ${currentUser.email}`
+        : `${currentUser.email} (Unlocked for accepted companions)`,
       status: 'open',
       flaggedCount: 0,
       createdAt: new Date().toISOString(),
@@ -3207,6 +3332,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     missingEnvVars,
     loading,
     authError,
+    isPasswordRecovery,
     currentUser,
     isOrganizer,
     isFaculty,
@@ -3236,6 +3362,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     signInDemo,
     signOut,
     resetDemoWorkspace,
+    requestPasswordReset,
+    updatePassword,
     updateProfile,
     createEvent,
     updateEvent,

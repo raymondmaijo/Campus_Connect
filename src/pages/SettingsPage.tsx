@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { Link } from 'react-router-dom';
-import { CheckCircle2, Database, RefreshCw, ShieldAlert } from 'lucide-react';
+import { CheckCircle2, Database, Moon, RefreshCw, Sun } from 'lucide-react';
 import { ConfirmDialog } from '../components/ui/StateViews';
 import {
   USER_GENDER_OPTIONS,
@@ -9,6 +9,7 @@ import {
 } from '../constants/campus';
 import { useApp } from '../context/AppContext';
 import { GenderOption } from '../types/campus';
+import { applyTheme, getStoredTheme, ThemeMode } from '../utils/theme';
 
 export const SettingsPage: React.FC = () => {
   const {
@@ -27,6 +28,7 @@ export const SettingsPage: React.FC = () => {
   const [checkResult, setCheckResult] = useState<{ ok: boolean; message: string } | null>(null);
   const [confirmResetOpen, setConfirmResetOpen] = useState(false);
   const [savingGender, setSavingGender] = useState(false);
+  const [theme, setTheme] = useState<ThemeMode>(() => getStoredTheme());
 
   const handleVerifySupabase = async () => {
     setChecking(true);
@@ -35,102 +37,44 @@ export const SettingsPage: React.FC = () => {
     setChecking(false);
   };
 
+  const handleToggleTheme = () => {
+    const next: ThemeMode = theme === 'dark' ? 'light' : 'dark';
+    setTheme(next);
+    applyTheme(next);
+  };
+
   return (
-    <div className="mx-auto max-w-4xl space-y-6">
-      <div>
-        <h1 className="font-display text-2xl font-bold text-[#172554]">Settings & Backend</h1>
-        <p className="mt-1 text-sm text-[#64748B]">
-          Account role status, Supabase database connectivity, and workspace controls.
-        </p>
-      </div>
+    <div className="mx-auto max-w-3xl space-y-5">
+      <h1 className="text-2xl font-bold text-[#4A3300] dark:text-[#FAF3E0]">Settings</h1>
 
-      {/* Supabase Connectivity Card */}
-      <section className="rounded-2xl border border-slate-200 bg-white p-6 space-y-4">
-        <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
-          <div className="flex items-center gap-2.5">
-            <Database className="h-5 w-5 text-[#2563EB]" />
-            <h2 className="font-display text-lg font-semibold text-[#172554]">
-              Supabase Connection Status
-            </h2>
-          </div>
-          <span
-            className={`text-xs font-semibold ${
-              mode === 'supabase' ? 'text-[#16A34A]' : 'text-amber-700'
-            }`}
-          >
-            {mode === 'supabase' ? 'Supabase Configured' : 'Demo Mode (Local Browser Storage)'}
-          </span>
-        </div>
-
-        {mode === 'demo' && missingEnvVars.length > 0 && (
-          <div className="rounded-xl border border-amber-200 bg-amber-50 p-4 text-xs text-amber-900 space-y-1.5">
-            <p className="font-semibold flex items-center gap-1.5">
-              <ShieldAlert className="h-4 w-4 shrink-0" />
-              Missing environment variable(s): {missingEnvVars.join(', ')}
-            </p>
-            <p>
-              Set <code className="font-mono">SUPABASE_URL</code>,{' '}
-              <code className="font-mono">SUPABASE_PUBLISHABLE_KEY</code>, and optionally{' '}
-              <code className="font-mono">SUPABASE_SECRET_KEY</code> (server-side only) in AI
-              Studio Secrets, and run{' '}
-              <code className="font-mono">supabase/campus_connect_complete_migration.sql</code>{' '}
-              in your Supabase SQL Editor.
-            </p>
-          </div>
-        )}
-
-        <div className="flex flex-wrap items-center gap-3">
-          <button
-            type="button"
-            disabled={checking}
-            onClick={() => void handleVerifySupabase()}
-            className="inline-flex items-center gap-2 rounded-lg bg-[#172554] px-4 py-2 text-xs font-semibold text-white hover:bg-blue-950 disabled:opacity-60"
-          >
-            <RefreshCw className={`h-3.5 w-3.5 ${checking ? 'animate-spin' : ''}`} />
-            {checking ? 'Testing Supabase...' : 'Verify Live Supabase Connection'}
-          </button>
-
-          {checkResult && (
-            <span
-              className={`inline-flex items-center gap-1.5 text-xs font-medium ${
-                checkResult.ok ? 'text-[#16A34A]' : 'text-[#DC2626]'
-              }`}
-            >
-              {checkResult.ok && <CheckCircle2 className="h-4 w-4" />}
-              {checkResult.message}
-            </span>
-          )}
-        </div>
-      </section>
-
-      {/* Role & Account Details */}
-      <section className="rounded-2xl border border-slate-200 bg-white p-6 space-y-4">
-        <h2 className="font-display text-lg font-semibold text-[#172554]">
-          Account & Authorization
-        </h2>
-        <div className="grid gap-4 text-sm sm:grid-cols-2">
+      {/* Account */}
+      <section className="rounded-2xl bg-white p-5 sm:p-6 shadow-xs space-y-5 dark:bg-[#261F12]">
+        <h2 className="text-[17px] font-semibold text-[#4A3300] dark:text-[#FAF3E0]">Account</h2>
+        <div className="grid gap-4 text-[15px] sm:grid-cols-2">
           <div>
-            <p className="text-xs text-[#64748B]">Signed in as</p>
-            <p className="font-semibold text-[#0F172A]">{currentUser?.fullName}</p>
-            <p className="text-xs text-[#64748B]">{currentUser?.email}</p>
+            <p className="text-xs text-[#6F6A5C] dark:text-[#B6A98D]">Name</p>
+            <p className="mt-0.5 font-semibold text-[#1F1A0F] dark:text-[#FAF3E0]">
+              {currentUser?.fullName}
+            </p>
+            <p className="text-sm text-[#6F6A5C] dark:text-[#B6A98D]">{currentUser?.email}</p>
           </div>
           <div>
-            <p className="text-xs text-[#64748B]">Role & Access Level</p>
-            <p className="font-semibold text-[#0F172A] capitalize">
+            <p className="text-xs text-[#6F6A5C] dark:text-[#B6A98D]">You are a</p>
+            <p className="mt-0.5 font-semibold text-[#1F1A0F] capitalize dark:text-[#FAF3E0]">
               {isOrganizer
                 ? getOrganizerTypeLabel(currentUser?.organizerType)
                 : inferIdentityFromRajagiriEmail(currentUser?.email ?? '', currentUser?.fullName)
                     .classificationLabel}
             </p>
-            <p className="text-xs text-[#64748B]">
-              Automatically identified from your Rajagiri email ID ({currentUser?.role}).
-            </p>
           </div>
         </div>
 
-        <div className="border-t border-slate-100 pt-4">
-          <label htmlFor="settings-gender" className="block text-xs font-semibold text-[#0F172A]">
-            Gender (for Travel Buddy companion eligibility checks)
+        <div className="border-t border-[#F0E8D0] pt-4 dark:border-[#3A2F1C]">
+          <label
+            htmlFor="settings-gender"
+            className="block text-sm font-medium text-[#1F1A0F] dark:text-[#FAF3E0]"
+          >
+            Gender
           </label>
           <div className="mt-1.5 flex flex-wrap items-center gap-3">
             <select
@@ -143,7 +87,7 @@ export const SettingsPage: React.FC = () => {
                 await updateProfile({ gender: next || undefined });
                 setSavingGender(false);
               }}
-              className="rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs font-medium text-[#0F172A]"
+              className="min-h-[42px] rounded-xl border border-[#F0E8D0] bg-[#FFFBF0]/60 px-3.5 text-sm text-[#1F1A0F] dark:border-[#3A2F1C] dark:bg-[#1B160C] dark:text-[#FAF3E0]"
             >
               <option value="">Not specified</option>
               {USER_GENDER_OPTIONS.map((opt) => (
@@ -152,78 +96,160 @@ export const SettingsPage: React.FC = () => {
                 </option>
               ))}
             </select>
-            <span className="text-xs text-[#64748B]">
+            <span className="text-xs text-[#6F6A5C] dark:text-[#B6A98D]">
               {savingGender
                 ? 'Saving...'
-                : 'Required to join gender-specific Travel Buddy trips.'}
+                : 'Used to check which Travel Buddy trips you can join.'}
             </span>
           </div>
         </div>
 
-        <div className="flex flex-wrap gap-3 border-t border-slate-100 pt-4">
+        <div className="flex flex-wrap gap-2.5 border-t border-[#F0E8D0] pt-4 dark:border-[#3A2F1C]">
           <Link
             to="/profile"
-            className="rounded-lg border border-slate-200 px-4 py-2 text-xs font-semibold text-[#172554] hover:bg-slate-50"
+            className="inline-flex min-h-[42px] items-center rounded-full bg-[#FFC107] px-5 py-2 text-sm font-semibold text-[#3B2A00] hover:bg-[#E59F00]"
           >
-            {isOrganizer ? 'Edit Organizer Profile' : 'Edit Student Profile'}
+            Edit profile
           </Link>
           <Link
             to="/onboarding"
-            className="rounded-lg border border-slate-200 px-4 py-2 text-xs font-semibold text-[#172554] hover:bg-slate-50"
+            className="inline-flex min-h-[42px] items-center rounded-full border border-[#F0E8D0] px-5 py-2 text-sm font-medium text-[#4A3300] hover:bg-[#FFFBF0] dark:border-[#3A2F1C] dark:text-[#FFC107]"
           >
-            Re-run Interest Onboarding
+            Update my interests
           </Link>
           <button
             type="button"
             onClick={() => void signOut()}
-            className="rounded-lg border border-red-200 px-4 py-2 text-xs font-semibold text-[#DC2626] hover:bg-red-50"
+            className="inline-flex min-h-[42px] items-center rounded-full border border-[#EA0038]/25 px-5 py-2 text-sm font-medium text-[#EA0038] hover:bg-[#EA0038]/5"
           >
-            Sign Out
+            Sign out
           </button>
         </div>
       </section>
 
-      {/* Demo Workspace Controls */}
+      {/* Appearance (Dark Mode toggle) */}
+      <section className="flex items-center justify-between gap-4 rounded-2xl bg-white p-5 sm:p-6 shadow-xs dark:bg-[#261F12]">
+        <div className="flex items-center gap-3">
+          {theme === 'dark' ? (
+            <Moon className="h-5 w-5 text-[#FFC107]" />
+          ) : (
+            <Sun className="h-5 w-5 text-[#4A3300]" />
+          )}
+          <div>
+            <h2 className="text-[16px] font-semibold text-[#1F1A0F] dark:text-[#FAF3E0]">
+              Dark mode
+            </h2>
+            <p className="text-sm text-[#6F6A5C] dark:text-[#B6A98D]">
+              {theme === 'dark' ? 'On' : 'Off'}
+            </p>
+          </div>
+        </div>
+        <button
+          type="button"
+          onClick={handleToggleTheme}
+          role="switch"
+          aria-checked={theme === 'dark'}
+          className={`relative h-8 w-14 rounded-full transition-colors ${
+            theme === 'dark' ? 'bg-[#FFC107]' : 'bg-[#F0E8D0]'
+          }`}
+        >
+          <span
+            className={`block h-6 w-6 rounded-full bg-white shadow transition-transform ${
+              theme === 'dark' ? 'translate-x-7' : 'translate-x-1'
+            }`}
+          />
+        </button>
+      </section>
+
+      {/* Sample Mode Controls */}
       {mode === 'demo' && (
-        <section className="rounded-2xl border border-slate-200 bg-white p-6 space-y-4">
-          <h2 className="font-display text-lg font-semibold text-[#172554]">
-            Demo Workspace Controls
+        <section className="rounded-2xl bg-white p-5 sm:p-6 shadow-xs space-y-4 dark:bg-[#261F12]">
+          <h2 className="text-[16px] font-semibold text-[#4A3300] dark:text-[#FAF3E0]">
+            Sample workspace
           </h2>
-          <p className="text-sm text-[#64748B]">
-            Switch roles locally to test Student vs Organizer permissions or restore the initial
-            engineering campus dataset.
+          <p className="text-sm text-[#6F6A5C] dark:text-[#B6A98D]">
+            Switch roles locally or reset sample data.
           </p>
-          <div className="flex flex-wrap gap-3">
+          <div className="flex flex-wrap gap-2.5">
             <button
               type="button"
               onClick={() => signInDemo('student')}
-              className="rounded-lg border border-slate-200 px-4 py-2 text-xs font-semibold text-[#0F172A] hover:bg-slate-50"
+              className="min-h-[40px] rounded-full border border-[#F0E8D0] px-4 py-1.5 text-sm font-medium text-[#1F1A0F] hover:bg-[#FFFBF0] dark:border-[#3A2F1C] dark:text-[#FAF3E0]"
             >
-              Switch to Student Demo (Ananya)
+              Student view
             </button>
             <button
               type="button"
               onClick={() => signInDemo('organizer')}
-              className="rounded-lg border border-slate-200 px-4 py-2 text-xs font-semibold text-[#172554] hover:bg-slate-50"
+              className="min-h-[40px] rounded-full border border-[#F0E8D0] px-4 py-1.5 text-sm font-medium text-[#1F1A0F] hover:bg-[#FFFBF0] dark:border-[#3A2F1C] dark:text-[#FAF3E0]"
             >
-              Switch to Approved Organizer Demo
+              Organizer view
             </button>
             <button
               type="button"
               onClick={() => setConfirmResetOpen(true)}
-              className="rounded-lg bg-amber-600 px-4 py-2 text-xs font-semibold text-white hover:bg-amber-700"
+              className="min-h-[40px] rounded-full bg-[#F5A623] px-4 py-1.5 text-sm font-semibold text-[#1F1A0F] hover:opacity-90"
             >
-              Reset Demo Dataset
+              Reset sample data
             </button>
           </div>
         </section>
       )}
 
+      {/* Connection (kept at the bottom) */}
+      <section className="rounded-2xl bg-white p-5 sm:p-6 shadow-xs space-y-4 dark:bg-[#261F12]">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="flex items-center gap-2.5">
+            <Database className="h-5 w-5 text-[#4A3300]" />
+            <h2 className="text-[16px] font-semibold text-[#4A3300] dark:text-[#FAF3E0]">
+              Connection
+            </h2>
+          </div>
+          <span className="inline-flex items-center gap-1.5 text-sm font-medium text-[#4A3300] dark:text-[#FFC107]">
+            <span
+              className={`h-2.5 w-2.5 rounded-full ${
+                mode === 'supabase' ? 'bg-[#FFC107]' : 'bg-[#F5A623]'
+              }`}
+            />
+            {mode === 'supabase' ? 'Online' : 'Sample mode'}
+          </span>
+        </div>
+
+        {mode === 'demo' && missingEnvVars.length > 0 && (
+          <p className="rounded-xl bg-[#FFF8E6] px-4 py-3 text-sm text-[#7A5200] dark:bg-[#2B2415] dark:text-[#F5A623]">
+            Missing: {missingEnvVars.join(', ')}
+          </p>
+        )}
+
+        <div className="flex flex-wrap items-center gap-3">
+          <button
+            type="button"
+            disabled={checking}
+            onClick={() => void handleVerifySupabase()}
+            className="inline-flex min-h-[42px] items-center gap-2 rounded-full border border-[#F0E8D0] px-5 py-2 text-sm font-medium text-[#4A3300] hover:bg-[#FFFBF0] disabled:opacity-60 dark:border-[#3A2F1C] dark:text-[#FFC107]"
+          >
+            <RefreshCw className={`h-4 w-4 ${checking ? 'animate-spin' : ''}`} />
+            {checking ? 'Checking...' : 'Check connection'}
+          </button>
+
+          {checkResult && (
+            <span
+              className={`inline-flex items-center gap-1.5 text-sm font-medium ${
+                checkResult.ok ? 'text-[#4A3300] dark:text-[#FFC107]' : 'text-[#EA0038]'
+              }`}
+            >
+              {checkResult.ok && <CheckCircle2 className="h-4 w-4" />}
+              {checkResult.message}
+            </span>
+          )}
+        </div>
+      </section>
+
       <ConfirmDialog
         open={confirmResetOpen}
-        title="Reset local Demo Mode data?"
-        description="This clears any local browser edits and restores the original Campus Connect sample events, notices, marketplace listings, lost & found reports, and travel requests."
-        confirmLabel="Reset Demo Data"
+        title="Reset sample data?"
+        description="This clears local edits and restores the sample campus items."
+        confirmLabel="Reset"
         danger
         onCancel={() => setConfirmResetOpen(false)}
         onConfirm={() => {

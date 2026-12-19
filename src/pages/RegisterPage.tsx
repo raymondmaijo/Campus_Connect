@@ -11,6 +11,9 @@ import {
 } from '../constants/campus';
 import { useApp } from '../context/AppContext';
 
+const inputClass =
+  'mt-1.5 min-h-[46px] w-full rounded-xl border border-[#F0E8D0] bg-[#FFFBF0] px-4 py-2.5 text-[16px] text-[#1F1A0F] placeholder:text-[#6F6A5C] focus:border-[#4A3300] focus:bg-white focus:outline-none dark:border-[#3A2F1C] dark:bg-[#1B160C] dark:text-[#FAF3E0] dark:placeholder:text-[#B6A98D]';
+
 export const RegisterPage: React.FC = () => {
   const { mode, currentUser, isOrganizer, signUp } = useApp();
   const navigate = useNavigate();
@@ -25,7 +28,10 @@ export const RegisterPage: React.FC = () => {
   const [verificationPendingEmail, setVerificationPendingEmail] = useState<string | null>(null);
 
   const detectedIdentity = useMemo(
-    () => (email.includes('@') ? inferIdentityFromRajagiriEmail(email, nameEditedManually ? fullName : undefined) : null),
+    () =>
+      email.includes('@')
+        ? inferIdentityFromRajagiriEmail(email, nameEditedManually ? fullName : undefined)
+        : null,
     [email, fullName, nameEditedManually]
   );
 
@@ -99,41 +105,42 @@ export const RegisterPage: React.FC = () => {
   };
 
   return (
-    <div className="min-h-screen bg-[#F8FAFC]">
+    <div className="min-h-screen bg-[#FFFBF0] dark:bg-[#1B160C]">
       <DemoModeBanner />
       <PublicHeader />
 
       <main className="mx-auto max-w-xl px-4 py-12 sm:px-6">
-        <div className="rounded-2xl border border-slate-200 bg-white p-6 sm:p-8">
+        <div className="rounded-2xl border border-[#F0E8D0] bg-white p-6 sm:p-8 dark:border-[#3A2F1C] dark:bg-[#261F12]">
           {verificationPendingEmail ? (
             <div className="py-4 text-center">
-              <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-xl bg-blue-50 text-[#2563EB]">
-                <Mail className="h-6 w-6" />
+              <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-full bg-[#FFF3C4] text-[#4A3300] dark:bg-[#FFC107]/25 dark:text-[#FFC107]">
+                <Mail className="h-7 w-7" />
               </div>
-              <h1 className="mt-4 font-display text-2xl font-bold text-[#172554]">
-                Verify your Rajagiri email
+              <h1 className="mt-4 text-2xl font-bold text-[#4A3300] dark:text-[#FAF3E0]">
+                Check your email
               </h1>
-              <p className="mt-2 text-sm leading-relaxed text-[#64748B]">
+              <p className="mt-2 text-[15px] leading-relaxed text-[#6F6A5C] dark:text-[#B6A98D]">
                 We sent a verification link to{' '}
-                <strong className="text-[#0F172A]">{verificationPendingEmail}</strong>. Open the
-                link in your inbox, then sign in to complete your profile onboarding.
+                <strong className="text-[#1F1A0F] dark:text-[#FAF3E0]">
+                  {verificationPendingEmail}
+                </strong>
+                . Open the link, then sign in to finish setting up your profile.
               </p>
               <Link
                 to="/login"
-                className="mt-6 inline-flex items-center gap-2 rounded-lg bg-[#2563EB] px-5 py-2.5 text-sm font-semibold text-white hover:bg-blue-700"
+                className="mt-6 inline-flex min-h-[48px] items-center gap-2 rounded-full bg-[#FFC107] px-6 py-2.5 text-[15px] font-semibold text-[#3B2A00] hover:bg-[#E59F00]"
               >
                 <CheckCircle2 className="h-4 w-4" />
-                Continue to Sign In
+                Go to sign in
               </Link>
             </div>
           ) : (
             <>
-              <h1 className="font-display text-2xl font-bold text-[#172554]">
-                Register with Rajagiri Email
+              <h1 className="text-2xl font-bold text-[#4A3300] dark:text-[#FAF3E0]">
+                Create your account
               </h1>
-              <p className="mt-1.5 text-sm text-[#64748B]">
-                Enter your official Rajagiri email ID. Campus Connect automatically detects whether
-                you are a student, faculty member, or event club and fills in your initial details.
+              <p className="mt-1.5 text-[15px] text-[#6F6A5C] dark:text-[#B6A98D]">
+                Sign up with your Rajagiri email to join Campus Connect.
               </p>
 
               {error && (
@@ -144,8 +151,11 @@ export const RegisterPage: React.FC = () => {
 
               <form onSubmit={handleSubmit} className="mt-6 space-y-4">
                 <div>
-                  <label htmlFor="reg-email" className="block text-sm font-medium text-[#0F172A]">
-                    Rajagiri Email ID
+                  <label
+                    htmlFor="reg-email"
+                    className="block text-sm font-medium text-[#1F1A0F] dark:text-[#FAF3E0]"
+                  >
+                    College email
                   </label>
                   <input
                     id="reg-email"
@@ -154,36 +164,36 @@ export const RegisterPage: React.FC = () => {
                     value={email}
                     onChange={(e) => handleEmailChange(e.target.value)}
                     placeholder={`student@${STUDENT_EMAIL_DOMAIN} or club@${FACULTY_CLUB_EMAIL_DOMAIN}`}
-                    className="mt-1.5 w-full rounded-lg border border-slate-300 px-3.5 py-2.5 text-sm text-[#0F172A] focus:border-[#2563EB] focus:outline-none focus:ring-2 focus:ring-[#2563EB]/20"
+                    className={inputClass}
                   />
-                  <p className="mt-1 text-xs text-[#64748B]">
-                    Students: <span className="font-mono">@{STUDENT_EMAIL_DOMAIN}</span> · Faculty
-                    &amp; Event Clubs: <span className="font-mono">@{FACULTY_CLUB_EMAIL_DOMAIN}</span>
+                  <p className="mt-1 text-xs text-[#6F6A5C] dark:text-[#B6A98D]">
+                    Students: @{STUDENT_EMAIL_DOMAIN} · Faculty &amp; clubs: @
+                    {FACULTY_CLUB_EMAIL_DOMAIN}
                   </p>
                 </div>
 
                 {detectedIdentity?.valid && (
-                  <div className="flex items-start gap-3 rounded-xl border border-slate-200 bg-[#F8FAFC] p-3.5 text-xs">
-                    <div className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-[#172554] text-white">
+                  <div className="flex items-start gap-3 rounded-2xl bg-[#FFF3C4]/65 p-3.5 text-sm dark:bg-[#FFC107]/15">
+                    <div className="mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[#4A3300] text-white">
                       {detectedIdentity.classification === 'club' ? (
-                        <Building2 className="h-4 w-4 text-[#06B6D4]" />
+                        <Building2 className="h-4 w-4 text-[#FFF3C4]" />
                       ) : detectedIdentity.classification === 'faculty' ? (
-                        <ShieldCheck className="h-4 w-4 text-[#06B6D4]" />
+                        <ShieldCheck className="h-4 w-4 text-[#FFF3C4]" />
                       ) : (
-                        <GraduationCap className="h-4 w-4 text-[#06B6D4]" />
+                        <GraduationCap className="h-4 w-4 text-[#FFF3C4]" />
                       )}
                     </div>
                     <div className="min-w-0">
-                      <p className="font-semibold text-[#172554]">
-                        Auto-Detected: {detectedIdentity.classificationLabel}
+                      <p className="font-semibold text-[#4A3300] dark:text-[#FFC107]">
+                        Detected: {detectedIdentity.classificationLabel}
                       </p>
-                      <p className="mt-0.5 text-[#64748B]">
-                        Name: <strong className="text-[#0F172A]">{detectedIdentity.inferredName}</strong>
+                      <p className="mt-0.5 text-xs text-[#1F1A0F] dark:text-[#FAF3E0]">
+                        {detectedIdentity.inferredName}
                         {detectedIdentity.inferredDepartment
-                          ? ` · Dept: ${detectedIdentity.inferredDepartment}`
+                          ? ` · ${detectedIdentity.inferredDepartment}`
                           : ''}
                         {detectedIdentity.inferredSemester
-                          ? ` · Est. Sem ${detectedIdentity.inferredSemester}`
+                          ? ` · Sem ${detectedIdentity.inferredSemester}`
                           : ''}
                       </p>
                     </div>
@@ -191,12 +201,15 @@ export const RegisterPage: React.FC = () => {
                 )}
 
                 <div>
-                  <label htmlFor="reg-name" className="block text-sm font-medium text-[#0F172A]">
+                  <label
+                    htmlFor="reg-name"
+                    className="block text-sm font-medium text-[#1F1A0F] dark:text-[#FAF3E0]"
+                  >
                     {detectedIdentity?.classification === 'club'
-                      ? 'Event Club / Society Name'
+                      ? 'Club name'
                       : detectedIdentity?.classification === 'faculty'
-                      ? 'Faculty Name'
-                      : 'Full Name'}
+                      ? 'Faculty name'
+                      : 'Full name'}
                   </label>
                   <input
                     id="reg-name"
@@ -206,8 +219,8 @@ export const RegisterPage: React.FC = () => {
                       setNameEditedManually(true);
                       setFullName(e.target.value);
                     }}
-                    placeholder="Auto-filled from email or enter your name"
-                    className="mt-1.5 w-full rounded-lg border border-slate-300 px-3.5 py-2.5 text-sm text-[#0F172A] focus:border-[#2563EB] focus:outline-none focus:ring-2 focus:ring-[#2563EB]/20"
+                    placeholder="Enter your name"
+                    className={inputClass}
                   />
                 </div>
 
@@ -215,7 +228,7 @@ export const RegisterPage: React.FC = () => {
                   <div>
                     <label
                       htmlFor="reg-password"
-                      className="block text-sm font-medium text-[#0F172A]"
+                      className="block text-sm font-medium text-[#1F1A0F] dark:text-[#FAF3E0]"
                     >
                       Password
                     </label>
@@ -226,15 +239,15 @@ export const RegisterPage: React.FC = () => {
                       value={password}
                       onChange={(e) => setPassword(e.target.value)}
                       placeholder="Min 8 characters"
-                      className="mt-1.5 w-full rounded-lg border border-slate-300 px-3.5 py-2.5 text-sm text-[#0F172A] focus:border-[#2563EB] focus:outline-none focus:ring-2 focus:ring-[#2563EB]/20"
+                      className={inputClass}
                     />
                   </div>
                   <div>
                     <label
                       htmlFor="reg-confirm"
-                      className="block text-sm font-medium text-[#0F172A]"
+                      className="block text-sm font-medium text-[#1F1A0F] dark:text-[#FAF3E0]"
                     >
-                      Confirm Password
+                      Confirm password
                     </label>
                     <input
                       id="reg-confirm"
@@ -243,7 +256,7 @@ export const RegisterPage: React.FC = () => {
                       value={confirmPassword}
                       onChange={(e) => setConfirmPassword(e.target.value)}
                       placeholder="Re-enter password"
-                      className="mt-1.5 w-full rounded-lg border border-slate-300 px-3.5 py-2.5 text-sm text-[#0F172A] focus:border-[#2563EB] focus:outline-none focus:ring-2 focus:ring-[#2563EB]/20"
+                      className={inputClass}
                     />
                   </div>
                 </div>
@@ -251,19 +264,22 @@ export const RegisterPage: React.FC = () => {
                 <button
                   type="submit"
                   disabled={submitting}
-                  className="w-full rounded-lg bg-[#2563EB] px-4 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-blue-700 disabled:opacity-60"
+                  className="min-h-[48px] w-full rounded-full bg-[#FFC107] px-5 py-2.5 text-[15px] font-semibold text-[#3B2A00] transition-colors hover:bg-[#E59F00] disabled:opacity-60"
                 >
                   {submitting
                     ? 'Creating account...'
                     : mode === 'supabase'
-                    ? 'Register & Send Verification Email'
-                    : 'Create Demo Account'}
+                    ? 'Create account'
+                    : 'Create sample account'}
                 </button>
               </form>
 
-              <p className="mt-6 text-center text-sm text-[#64748B]">
-                Already registered?{' '}
-                <Link to="/login" className="font-semibold text-[#2563EB] hover:underline">
+              <p className="mt-6 text-center text-[15px] text-[#6F6A5C] dark:text-[#B6A98D]">
+                Already have an account?{' '}
+                <Link
+                  to="/login"
+                  className="font-semibold text-[#4A3300] hover:underline dark:text-[#FFC107]"
+                >
                   Sign in
                 </Link>
               </p>

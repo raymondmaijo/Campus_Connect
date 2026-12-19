@@ -6,93 +6,117 @@ import { formatDateShort } from '../../utils/recommendations';
 
 interface MarketplaceCardProps {
   listing: MarketplaceListing;
+  selected?: boolean;
   onSelect?: (listing: MarketplaceListing) => void;
 }
 
-export const MarketplaceCard: React.FC<MarketplaceCardProps> = ({ listing, onSelect }) => {
+const CONDITION_LABEL: Record<MarketplaceListing['condition'], string> = {
+  New: 'New',
+  'Like New': 'Like new',
+  Good: 'Good',
+  Fair: 'Fair',
+};
+
+export const MarketplaceCard: React.FC<MarketplaceCardProps> = ({
+  listing,
+  selected = false,
+  onSelect,
+}) => {
   const [imgError, setImgError] = useState(false);
   const cover = listing.imageUrls[0];
-
-  const priceDisplay =
-    listing.listingType === 'free'
-      ? 'Free'
-      : `₹${listing.price.toLocaleString('en-IN')}`;
+  const isFree = listing.listingType === 'free';
+  const priceDisplay = isFree ? 'Free' : `₹${listing.price.toLocaleString('en-IN')}`;
 
   return (
-    <article className="flex flex-col overflow-hidden rounded-xl border border-slate-200 bg-white transition-colors hover:border-slate-300">
+    <article
+      onClick={() => onSelect?.(listing)}
+      className={`flex items-start gap-3.5 px-4 py-3.5 transition-colors ${
+        onSelect ? 'cursor-pointer' : ''
+      } ${
+        selected
+          ? 'bg-[#FFF3C4] dark:bg-[#3A2F1C]'
+          : 'bg-white hover:bg-[#FFFBF0]/70 dark:bg-[#261F12] dark:hover:bg-[#3A2F1C]/60'
+      }`}
+    >
       {cover && !imgError ? (
-        <div className="h-40 w-full overflow-hidden border-b border-slate-100 bg-slate-100">
-          <img
-            src={cover}
-            alt={listing.title}
-            referrerPolicy="no-referrer"
-            onError={() => setImgError(true)}
-            className="h-full w-full object-cover"
-          />
-        </div>
+        <img
+          src={cover}
+          alt={listing.title}
+          referrerPolicy="no-referrer"
+          onError={() => setImgError(true)}
+          className="h-14 w-14 shrink-0 rounded-xl object-cover bg-[#FFFBF0]"
+        />
       ) : (
-        <div className="flex h-28 w-full items-center justify-between border-b border-slate-100 bg-slate-50 px-5">
-          <div className="flex items-center gap-2.5 text-[#64748B]">
-            <Package className="h-5 w-5 text-[#2563EB]" />
-            <span className="text-xs font-medium">{listing.category}</span>
-          </div>
-          <span className="font-mono text-sm font-semibold text-[#172554] tabular-nums">
-            {priceDisplay}
-          </span>
+        <div className="flex h-14 w-14 shrink-0 items-center justify-center rounded-xl bg-[#FFFBF0] text-[#4A3300] dark:bg-[#3A2F1C] dark:text-[#FFC107]">
+          <Package className="h-6 w-6" />
         </div>
       )}
 
-      <div className="flex flex-1 flex-col p-5">
-        <div className="flex items-start justify-between gap-2">
-          <p className="text-xs text-[#64748B]">
-            {listing.category} <span aria-hidden="true">·</span> {listing.condition}
-            {listing.status !== 'available' && (
-              <>
-                <span aria-hidden="true"> · </span>
-                <span className="font-semibold text-[#DC2626] capitalize">{listing.status}</span>
-              </>
+      <div className="min-w-0 flex-1">
+        <div className="flex items-start justify-between gap-3">
+          <div className="min-w-0 flex-1">
+            {onSelect ? (
+              <h3 className="line-clamp-2 text-[16px] font-semibold leading-snug text-[#1F1A0F] dark:text-[#FAF3E0]">
+                {listing.title}
+              </h3>
+            ) : (
+              <Link
+                to={`/marketplace/${listing.id}`}
+                className="line-clamp-2 text-[16px] font-semibold leading-snug text-[#1F1A0F] hover:text-[#4A3300] dark:text-[#FAF3E0]"
+              >
+                {listing.title}
+              </Link>
             )}
-          </p>
-          <span className="font-mono text-sm font-semibold text-[#172554] tabular-nums shrink-0">
+          </div>
+          <span
+            className={`shrink-0 whitespace-nowrap text-lg font-bold tabular-nums ${
+              isFree ? 'text-[#4A3300] dark:text-[#FFC107]' : 'text-[#1F1A0F] dark:text-[#FAF3E0]'
+            }`}
+          >
             {priceDisplay}
           </span>
         </div>
 
-        <h3 className="mt-1.5 font-display text-base font-semibold text-[#0F172A] line-clamp-1">
-          <Link to={`/marketplace/${listing.id}`} className="hover:text-[#2563EB]">
-            {listing.title}
-          </Link>
-        </h3>
-        <p className="mt-1.5 line-clamp-2 text-sm text-[#64748B]">{listing.description}</p>
+        <p className="mt-0.5 truncate text-[14px] text-[#6F6A5C] dark:text-[#B6A98D]">
+          {listing.category} · {CONDITION_LABEL[listing.condition]} · {formatDateShort(listing.createdAt)}
+          {listing.status !== 'available' && (
+            <span className="font-semibold text-[#EA0038] capitalize"> · {listing.status}</span>
+          )}
+        </p>
 
         {listing.category === 'Event Tickets' && (
-          <p className="mt-2 text-xs text-amber-700">
-            Ticket transfers must comply with event organizer rules.
+          <p className="mt-1 text-xs text-[#F5A623]">
+            Check organizer rules before transferring tickets.
           </p>
         )}
 
-        <div className="mt-auto flex items-center justify-between gap-3 border-t border-slate-100 pt-3.5 mt-4 text-xs text-[#64748B]">
-          <span className="truncate">
-            {listing.sellerName} <span aria-hidden="true">·</span> {formatDateShort(listing.createdAt)}{' '}
-            <span aria-hidden="true">·</span>{' '}
-            <span className={listing.isDemo ? 'text-amber-700' : 'text-[#16A34A]'}>
-              {listing.isDemo ? 'Sample Listing' : 'User Listing'}
-            </span>
-          </span>
+        <div className="mt-1.5 flex items-center justify-between gap-2">
+          <div className="flex items-center gap-2 text-xs text-[#6F6A5C] dark:text-[#B6A98D]">
+            <span className="truncate">{listing.sellerName}</span>
+            {listing.isDemo && (
+              <span className="rounded-full bg-[#FFFBF0] px-2 py-0.5 text-[11px] font-medium text-[#6F6A5C] dark:bg-[#3A2F1C] dark:text-[#B6A98D]">
+                Sample
+              </span>
+            )}
+          </div>
+
           {onSelect ? (
             <button
               type="button"
-              onClick={() => onSelect(listing)}
-              className="font-medium text-[#2563EB] hover:underline whitespace-nowrap shrink-0"
+              onClick={(e) => {
+                e.stopPropagation();
+                onSelect(listing);
+              }}
+              className="text-sm font-medium text-[#4A3300] hover:underline dark:text-[#FFC107]"
             >
-              View Item
+              View
             </button>
           ) : (
             <Link
               to={`/marketplace/${listing.id}`}
-              className="font-medium text-[#2563EB] hover:underline whitespace-nowrap shrink-0"
+              className="text-sm font-medium text-[#4A3300] hover:underline dark:text-[#FFC107]"
             >
-              View Item
+              View
             </Link>
           )}
         </div>

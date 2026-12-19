@@ -81,6 +81,7 @@ export interface Profile {
   department: string;
   semester: number;
   gender?: GenderOption;
+  phoneNumber?: string;
   avatarUrl?: string;
   bio: string;
   technicalDomains: TechnicalDomain[];
@@ -122,6 +123,7 @@ export interface CampusEvent {
   targetSemesters: number[];
   eligibility: string;
   externalRegistrationUrl?: string;
+  contactPhone?: string;
   maxCapacity?: number;
   registrationLinkClicks: number;
   status: 'draft' | 'published' | 'cancelled' | 'completed';
@@ -171,7 +173,6 @@ export interface CampusNotice {
   isVerifiedOfficial: boolean;
   targetDepartments: string[];
   targetDomains: TechnicalDomain[];
-  isPinned: boolean;
   expiresAt?: string;
   createdAt: string;
   isDemo?: boolean;
@@ -188,6 +189,7 @@ export interface LostFoundReport {
   location: string;
   incidentAt: string;
   imageUrl?: string;
+  contactPhone?: string;
   contactChannel: string;
   status: 'active' | 'recovered' | 'expired';
   expiresAt: string;
@@ -217,6 +219,7 @@ export interface MarketplaceListing {
   listingType: 'sell' | 'free';
   price: number;
   imageUrls: string[];
+  contactPhone?: string;
   status: 'available' | 'reserved' | 'sold';
   organizerRulesAcknowledged?: boolean;
   createdAt: string;
@@ -241,6 +244,7 @@ export interface TravelRequest {
   creatorDepartment: string;
   creatorContactMasked: string;
   creatorContactUnlocked: string;
+  contactPhone?: string;
   startingLocation: string;
   destination: string;
   travelDate: string;

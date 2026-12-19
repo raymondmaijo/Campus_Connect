@@ -21,174 +21,214 @@ export const LandingPage: React.FC = () => {
   const featuredNotices = notices.slice(0, 2);
 
   return (
-    <div className="min-h-screen bg-[#F8FAFC] text-[#0F172A]">
+    <div className="min-h-screen bg-[#FFFBF0] text-[#1F1A0F] dark:bg-[#1B160C] dark:text-[#FAF3E0]">
       <DemoModeBanner />
       <PublicHeader />
 
       <main>
-        {/* Hero Section */}
         <section className="mx-auto max-w-7xl px-4 pt-12 pb-16 sm:px-6 lg:px-8 lg:pt-16">
           {mode === 'demo' && missingEnvVars.length > 0 && (
             <div className="mb-8">
               <ErrorBanner
-                message={`Supabase environment variable(s) not configured (${missingEnvVars.join(', ')}). Running in explicitly labeled Demo Mode with local browser persistence.`}
+                message={`Supabase environment variable(s) not configured (${missingEnvVars.join(', ')}). Running in Sample mode with local browser storage.`}
               />
             </div>
           )}
 
           <div className="grid items-stretch gap-10 lg:grid-cols-12">
             <div className="flex flex-col justify-center lg:col-span-7">
-              <p className="text-sm font-semibold tracking-tight text-[#2563EB]">
-                Rajagiri Campus Platform <span aria-hidden="true">·</span> One Campus. Everything Connected.
+              <p className="text-sm font-semibold text-[#4A3300] dark:text-[#FFC107]">
+                Rajagiri Campus Platform · One Campus. Everything Connected.
               </p>
               <h1
-                className="mt-3 font-display font-bold tracking-tight text-[#172554]"
+                className="mt-3 font-bold tracking-tight text-[#4A3300] dark:text-[#FAF3E0]"
                 style={{ fontSize: 'clamp(2.25rem, 4vw, 3.75rem)', lineHeight: 1.08, textWrap: 'balance' }}
               >
                 Every campus workshop, notice, and student resource in one place.
               </h1>
-              <p className="mt-5 max-w-2xl text-base leading-relaxed text-[#64748B] sm:text-lg">
-                Replace scattered WhatsApp forwards and notice-board photos. Campus Connect brings
-                Rajagiri students (<span className="font-mono text-sm">@rajagiri.edu.in</span>) and
-                faculty &amp; event clubs (<span className="font-mono text-sm">@rajagiritech.edu.in</span>)
-                together for workshops, hackathons, verified notices, lost recovery, and campus rides.
+              <p className="mt-5 max-w-2xl text-[16px] leading-relaxed text-[#6F6A5C] sm:text-lg dark:text-[#B6A98D]">
+                Replace scattered forwards and notice-board photos. Campus Connect brings Rajagiri
+                students (@rajagiri.edu.in) and faculty &amp; event clubs (@rajagiritech.edu.in)
+                together for workshops, hackathons, official notices, lost items, and shared rides.
               </p>
 
-              <div className="mt-8 flex flex-wrap items-center gap-4">
+              <div className="mt-8 flex flex-wrap items-center gap-3">
                 <Link
                   to={currentUser ? '/dashboard' : '/register'}
-                  className="inline-flex items-center gap-2 rounded-lg bg-[#2563EB] px-6 py-3 text-sm font-semibold text-white transition-colors hover:bg-blue-700 whitespace-nowrap"
+                  className="inline-flex min-h-[48px] items-center gap-2 whitespace-nowrap rounded-full bg-[#FFC107] px-7 py-3 text-[15px] font-semibold text-[#3B2A00] transition-colors hover:bg-[#E59F00]"
                 >
-                  {currentUser ? 'Go to Student Dashboard' : 'Join with Rajagiri Email'}
+                  {currentUser ? 'Go to Home' : 'Join with college email'}
                   <ArrowRight className="h-4 w-4" />
                 </Link>
                 {!currentUser && (
                   <Link
                     to="/login"
-                    className="inline-flex items-center gap-2 rounded-lg border border-slate-300 bg-white px-5 py-3 text-sm font-semibold text-[#172554] transition-colors hover:bg-slate-50 whitespace-nowrap"
+                    className="inline-flex min-h-[48px] items-center gap-2 whitespace-nowrap rounded-full border border-[#F0E8D0] bg-white px-6 py-3 text-[15px] font-semibold text-[#4A3300] transition-colors hover:bg-[#FFFBF0] dark:border-[#3A2F1C] dark:bg-[#261F12] dark:text-[#FAF3E0]"
                   >
-                    Sign In
+                    Sign in
                   </Link>
                 )}
               </div>
             </div>
 
-            <div className="flex flex-col justify-between rounded-2xl border border-slate-200 bg-white p-6 lg:col-span-5">
+            <div className="flex flex-col justify-between rounded-2xl border border-[#F0E8D0] bg-white p-6 lg:col-span-5 dark:border-[#3A2F1C] dark:bg-[#261F12]">
               <div>
-                <div className="flex items-center justify-between border-b border-slate-100 pb-4">
+                <div className="flex items-center justify-between border-b border-[#F0E8D0] pb-4 dark:border-[#3A2F1C]">
                   <div className="flex items-center gap-2.5">
-                    <Compass className="h-5 w-5 text-[#2563EB]" />
-                    <span className="font-display text-sm font-semibold text-[#172554]">
-                      Live Campus Pulse
+                    <div className="flex h-9 w-9 items-center justify-center rounded-full bg-[#FFF3C4] text-[#4A3300] dark:bg-[#FFC107]/25 dark:text-[#FFC107]">
+                      <Compass className="h-5 w-5" />
+                    </div>
+                    <span className="text-[16px] font-semibold text-[#4A3300] dark:text-[#FAF3E0]">
+                      Happening on campus
                     </span>
                   </div>
-                  <span className="font-mono text-xs text-[#64748B] tabular-nums">
-                    {featuredEvents.length} upcoming
+                  <span className="rounded-full bg-[#FFC107] px-2.5 py-0.5 text-xs font-bold text-[#3B2A00] tabular-nums">
+                    {featuredEvents.length}
                   </span>
                 </div>
 
-                <div className="mt-4 divide-y divide-slate-100">
+                <div className="mt-4 divide-y divide-[#F0E8D0] dark:divide-[#3A2F1C]">
                   {featuredEvents.map((evt) => (
                     <div key={evt.id} className="py-3.5 first:pt-0 last:pb-0">
-                      <p className="text-xs font-medium text-[#2563EB]">
-                        {evt.eventType} <span aria-hidden="true">·</span> {evt.domains[0]}
+                      <p className="text-xs font-medium text-[#4A3300] dark:text-[#FFC107]">
+                        {evt.eventType} · {evt.domains[0]}
                       </p>
-                      <h2 className="mt-1 font-display text-sm font-semibold text-[#0F172A]">
+                      <h2 className="mt-1 text-[16px] font-semibold text-[#1F1A0F] dark:text-[#FAF3E0]">
                         {evt.title}
                       </h2>
-                      <p className="mt-1 text-xs text-[#64748B] tabular-nums">
-                        {formatDateTime(evt.startAt)} <span aria-hidden="true">·</span> {evt.venue}
+                      <p className="mt-1 text-sm text-[#6F6A5C] tabular-nums dark:text-[#B6A98D]">
+                        {formatDateTime(evt.startAt)} · {evt.venue}
                       </p>
                     </div>
                   ))}
                 </div>
               </div>
 
-              <div className="mt-6 border-t border-slate-100 pt-4 text-xs text-[#64748B]">
-                Personalized matching uses your selected department, semester, and technical domains.
+              <div className="mt-6 border-t border-[#F0E8D0] pt-4 text-sm text-[#6F6A5C] dark:border-[#3A2F1C] dark:text-[#B6A98D]">
+                Events are ranked using your branch, semester, and tech topics.
               </div>
             </div>
           </div>
 
-          {/* 4-column Key Platform Strip */}
           <div className="mt-10 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-            <div className="rounded-xl border border-slate-200 bg-white p-5">
-              <p className="font-mono text-2xl font-bold text-[#172554] tabular-nums">9</p>
-              <p className="mt-1 text-sm font-medium text-[#0F172A]">B.Tech Engineering Domains</p>
-              <p className="mt-0.5 text-xs text-[#64748B]">AE, AD, CE, CU, CS, EE, EC, IT &amp; ME</p>
+            <div className="rounded-2xl border border-[#F0E8D0] bg-white p-5 dark:border-[#3A2F1C] dark:bg-[#261F12]">
+              <p className="text-3xl font-bold text-[#4A3300] tabular-nums dark:text-[#FFC107]">9</p>
+              <p className="mt-1 text-[15px] font-semibold text-[#1F1A0F] dark:text-[#FAF3E0]">
+                Engineering branches
+              </p>
+              <p className="mt-0.5 text-sm text-[#6F6A5C] dark:text-[#B6A98D]">
+                AE, AD, CE, CU, CS, EE, EC, IT &amp; ME
+              </p>
             </div>
-            <div className="rounded-xl border border-slate-200 bg-white p-5">
-              <p className="font-mono text-2xl font-bold text-[#172554] tabular-nums">100%</p>
-              <p className="mt-1 text-sm font-medium text-[#0F172A]">Verified Official Notices</p>
-              <p className="mt-0.5 text-xs text-[#64748B]">Role-gated publishing for organizers</p>
+            <div className="rounded-2xl border border-[#F0E8D0] bg-white p-5 dark:border-[#3A2F1C] dark:bg-[#261F12]">
+              <p className="text-3xl font-bold text-[#4A3300] tabular-nums dark:text-[#FFC107]">
+                100%
+              </p>
+              <p className="mt-1 text-[15px] font-semibold text-[#1F1A0F] dark:text-[#FAF3E0]">
+                Verified notices
+              </p>
+              <p className="mt-0.5 text-sm text-[#6F6A5C] dark:text-[#B6A98D]">
+                Posted by approved faculty and clubs
+              </p>
             </div>
-            <div className="rounded-xl border border-slate-200 bg-white p-5">
-              <p className="font-mono text-2xl font-bold text-[#172554] tabular-nums">3-Way</p>
-              <p className="mt-1 text-sm font-medium text-[#0F172A]">Student Marketplace</p>
-              <p className="mt-0.5 text-xs text-[#64748B]">Sell, Exchange, or Give Free locally</p>
+            <div className="rounded-2xl border border-[#F0E8D0] bg-white p-5 dark:border-[#3A2F1C] dark:bg-[#261F12]">
+              <p className="text-3xl font-bold text-[#4A3300] dark:text-[#FFC107]">Local</p>
+              <p className="mt-1 text-[15px] font-semibold text-[#1F1A0F] dark:text-[#FAF3E0]">
+                Marketplace
+              </p>
+              <p className="mt-0.5 text-sm text-[#6F6A5C] dark:text-[#B6A98D]">
+                Sell or give away items on campus
+              </p>
             </div>
-            <div className="rounded-xl border border-slate-200 bg-white p-5">
-              <p className="font-mono text-2xl font-bold text-[#172554] tabular-nums">Private</p>
-              <p className="mt-1 text-sm font-medium text-[#0F172A]">Travel & Lost Recovery</p>
-              <p className="mt-0.5 text-xs text-[#64748B]">Contacts stay masked until accepted</p>
+            <div className="rounded-2xl border border-[#F0E8D0] bg-white p-5 dark:border-[#3A2F1C] dark:bg-[#261F12]">
+              <p className="text-3xl font-bold text-[#4A3300] dark:text-[#FFC107]">Private</p>
+              <p className="mt-1 text-[15px] font-semibold text-[#1F1A0F] dark:text-[#FAF3E0]">
+                Travel rides
+              </p>
+              <p className="mt-0.5 text-sm text-[#6F6A5C] dark:text-[#B6A98D]">
+                Contact shown after approval
+              </p>
             </div>
           </div>
         </section>
 
-        {/* Events & Smart Matching Section */}
-        <section id="events-module" className="border-t border-slate-200 bg-white py-16">
+        <section
+          id="events-module"
+          className="border-t border-[#F0E8D0] bg-white py-16 dark:border-[#3A2F1C] dark:bg-[#261F12]"
+        >
           <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
             <div className="max-w-2xl">
-              <p className="text-xs font-semibold text-[#2563EB]">01. Smart Opportunity Discovery</p>
-              <h2 className="mt-2 font-display text-2xl font-bold tracking-tight text-[#172554] sm:text-3xl">
-                Never miss a workshop, hackathon, or placement seminar.
+              <p className="text-sm font-semibold text-[#4A3300] dark:text-[#FFC107]">
+                Events and Notices
+              </p>
+              <h2 className="mt-2 text-2xl font-bold tracking-tight text-[#4A3300] sm:text-3xl dark:text-[#FAF3E0]">
+                Never miss a workshop, hackathon, or placement talk.
               </h2>
-              <p className="mt-3 text-sm leading-relaxed text-[#64748B] sm:text-base">
-                Events are ranked for your profile using domain interests, department eligibility,
-                and semester rules—with clear explanations showing why each opportunity fits.
+              <p className="mt-3 text-[16px] leading-relaxed text-[#6F6A5C] dark:text-[#B6A98D]">
+                Events are ranked for your profile using your topics, branch, and semester, with
+                short notes showing why each one matches.
               </p>
             </div>
 
             <div className="mt-8 grid gap-6 lg:grid-cols-3">
-              <div className="rounded-xl border border-slate-200 p-6 lg:col-span-2">
-                <div className="flex items-center gap-2 text-sm font-semibold text-[#172554]">
-                  <Sparkles className="h-4 w-4 text-[#06B6D4]" />
-                  Personalized Ranking & Transparency
+              <div className="rounded-2xl border border-[#F0E8D0] bg-[#FFFBF0]/60 p-6 lg:col-span-2 dark:border-[#3A2F1C] dark:bg-[#1B160C]">
+                <div className="flex items-center gap-2 text-[16px] font-semibold text-[#4A3300] dark:text-[#FAF3E0]">
+                  <Sparkles className="h-5 w-5 text-[#4A3300]" />
+                  Picked for you
                 </div>
-                <p className="mt-2 text-sm text-[#64748B]">
-                  Students interested in Artificial Intelligence and Data Science see matching
-                  workshops and datathons prioritized automatically, while keeping full access to
-                  browse all campus events across every department.
+                <p className="mt-2 text-[15px] text-[#6F6A5C] dark:text-[#B6A98D]">
+                  Pick your topics once, and matching workshops and hackathons move to the top
+                  while keeping every campus event one tap away.
                 </p>
                 <div className="mt-5 grid gap-3 sm:grid-cols-2">
-                  <div className="rounded-lg bg-[#F8FAFC] p-4">
-                    <p className="text-xs font-semibold text-[#0F172A]">For Students</p>
-                    <p className="mt-1 text-xs leading-relaxed text-[#64748B]">
-                      Search, filter by domain/category/eligibility, bookmark deadlines, and register in one click.
+                  <div className="rounded-2xl bg-white p-4 dark:bg-[#261F12]">
+                    <p className="text-sm font-semibold text-[#1F1A0F] dark:text-[#FAF3E0]">
+                      For students
+                    </p>
+                    <p className="mt-1 text-sm leading-relaxed text-[#6F6A5C] dark:text-[#B6A98D]">
+                      Search, filter, save deadlines, and tap Register in one place.
                     </p>
                   </div>
-                  <div className="rounded-lg bg-[#F8FAFC] p-4">
-                    <p className="text-xs font-semibold text-[#0F172A]">For Approved Organizers</p>
-                    <p className="mt-1 text-xs leading-relaxed text-[#64748B]">
-                      Publish events with banners, target semesters, capacity limits, and live attendance rosters.
+                  <div className="rounded-2xl bg-white p-4 dark:bg-[#261F12]">
+                    <p className="text-sm font-semibold text-[#1F1A0F] dark:text-[#FAF3E0]">
+                      For organizers
+                    </p>
+                    <p className="mt-1 text-sm leading-relaxed text-[#6F6A5C] dark:text-[#B6A98D]">
+                      Post events with banners, target semesters, and track Register taps.
                     </p>
                   </div>
                 </div>
               </div>
 
-              <div id="notices-module" className="rounded-xl border border-slate-200 p-6">
-                <div className="flex items-center gap-2 text-sm font-semibold text-[#172554]">
-                  <Megaphone className="h-4 w-4 text-[#2563EB]" />
-                  Verified Notice Board
+              <div
+                id="notices-module"
+                className="rounded-2xl border border-[#F0E8D0] bg-[#FFFBF0]/60 p-6 dark:border-[#3A2F1C] dark:bg-[#1B160C]"
+              >
+                <div className="flex items-center gap-2 text-[16px] font-semibold text-[#4A3300] dark:text-[#FAF3E0]">
+                  <Megaphone className="h-5 w-5 text-[#4A3300]" />
+                  Notices
                 </div>
                 <div className="mt-4 space-y-4">
                   {featuredNotices.map((notice) => (
-                    <div key={notice.id} className="border-t border-slate-100 pt-3 first:border-t-0 first:pt-0">
-                      <p className="text-xs font-semibold text-[#2563EB]">
-                        {notice.authorRoleLabel}
+                    <div
+                      key={notice.id}
+                      className="border-t border-[#F0E8D0] pt-3 first:border-t-0 first:pt-0 dark:border-[#3A2F1C]"
+                    >
+                      <p
+                        className={`text-xs font-medium capitalize ${
+                          notice.category === 'urgent'
+                            ? 'text-[#EA0038]'
+                            : 'text-[#4A3300] dark:text-[#FFC107]'
+                        }`}
+                      >
+                        {notice.category}
                       </p>
-                      <p className="mt-1 text-sm font-semibold text-[#0F172A]">{notice.title}</p>
-                      <p className="mt-1 line-clamp-2 text-xs text-[#64748B]">{notice.content}</p>
+                      <p className="mt-1 text-[15px] font-semibold text-[#1F1A0F] dark:text-[#FAF3E0]">
+                        {notice.title}
+                      </p>
+                      <p className="mt-1 line-clamp-2 text-sm text-[#6F6A5C] dark:text-[#B6A98D]">
+                        {notice.content}
+                      </p>
                     </div>
                   ))}
                 </div>
@@ -197,47 +237,54 @@ export const LandingPage: React.FC = () => {
           </div>
         </section>
 
-        {/* Campus Utilities Bento */}
-        <section id="campus-utilities" className="border-t border-slate-200 py-16">
+        <section id="campus-utilities" className="border-t border-[#F0E8D0] py-16 dark:border-[#3A2F1C]">
           <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
             <div className="max-w-2xl">
-              <p className="text-xs font-semibold text-[#2563EB]">02. Everyday Campus Modules</p>
-              <h2 className="mt-2 font-display text-2xl font-bold tracking-tight text-[#172554] sm:text-3xl">
-                Built around real student coordination workflows.
+              <p className="text-sm font-semibold text-[#4A3300] dark:text-[#FFC107]">
+                Everyday campus tools
+              </p>
+              <h2 className="mt-2 text-2xl font-bold tracking-tight text-[#4A3300] sm:text-3xl dark:text-[#FAF3E0]">
+                Built for daily campus life.
               </h2>
             </div>
 
-            <div className="mt-8 grid gap-6 md:grid-cols-2 lg:grid-cols-3">
-              <div className="rounded-xl border border-slate-200 bg-white p-6">
-                <PackageSearch className="h-5 w-5 text-[#2563EB]" />
-                <h3 className="mt-4 font-display text-lg font-semibold text-[#0F172A]">
-                  Lost & Found Matching
+            <div className="mt-8 grid gap-5 md:grid-cols-2 lg:grid-cols-3">
+              <div className="rounded-2xl border border-[#F0E8D0] bg-white p-6 dark:border-[#3A2F1C] dark:bg-[#261F12]">
+                <div className="flex h-11 w-11 items-center justify-center rounded-full bg-[#FFF3C4] text-[#4A3300] dark:bg-[#FFC107]/25 dark:text-[#FFC107]">
+                  <PackageSearch className="h-5 w-5" />
+                </div>
+                <h3 className="mt-4 text-lg font-semibold text-[#1F1A0F] dark:text-[#FAF3E0]">
+                  Lost and Found
                 </h3>
-                <p className="mt-2 text-sm leading-relaxed text-[#64748B]">
-                  File lost or found reports with campus locations and photos. Automatic matching
-                  links potential pairs while protecting contact details via in-app relay.
+                <p className="mt-2 text-[15px] leading-relaxed text-[#6F6A5C] dark:text-[#B6A98D]">
+                  Report lost or found items with photos and places. Owners see possible matches and
+                  get a note when someone taps I found this.
                 </p>
               </div>
 
-              <div className="rounded-xl border border-slate-200 bg-white p-6">
-                <ShoppingBag className="h-5 w-5 text-[#2563EB]" />
-                <h3 className="mt-4 font-display text-lg font-semibold text-[#0F172A]">
-                  Student Marketplace
+              <div className="rounded-2xl border border-[#F0E8D0] bg-white p-6 dark:border-[#3A2F1C] dark:bg-[#261F12]">
+                <div className="flex h-11 w-11 items-center justify-center rounded-full bg-[#FFF3C4] text-[#4A3300] dark:bg-[#FFC107]/25 dark:text-[#FFC107]">
+                  <ShoppingBag className="h-5 w-5" />
+                </div>
+                <h3 className="mt-4 text-lg font-semibold text-[#1F1A0F] dark:text-[#FAF3E0]">
+                  Marketplace
                 </h3>
-                <p className="mt-2 text-sm leading-relaxed text-[#64748B]">
-                  Pass along textbooks, calculators, lab coats, and microcontroller kits via Sell,
-                  Exchange, or Free listings directly within your college community.
+                <p className="mt-2 text-[15px] leading-relaxed text-[#6F6A5C] dark:text-[#B6A98D]">
+                  Sell or give away textbooks, calculators, lab coats, and hardware kits with other
+                  students on campus.
                 </p>
               </div>
 
-              <div className="rounded-xl border border-slate-200 bg-white p-6">
-                <Car className="h-5 w-5 text-[#2563EB]" />
-                <h3 className="mt-4 font-display text-lg font-semibold text-[#0F172A]">
-                  Travel Buddy Coordination
+              <div className="rounded-2xl border border-[#F0E8D0] bg-white p-6 dark:border-[#3A2F1C] dark:bg-[#261F12]">
+                <div className="flex h-11 w-11 items-center justify-center rounded-full bg-[#FFF3C4] text-[#4A3300] dark:bg-[#FFC107]/25 dark:text-[#FFC107]">
+                  <Car className="h-5 w-5" />
+                </div>
+                <h3 className="mt-4 text-lg font-semibold text-[#1F1A0F] dark:text-[#FAF3E0]">
+                  Travel Buddy
                 </h3>
-                <p className="mt-2 text-sm leading-relaxed text-[#64748B]">
-                  Coordinate safe trips to railway stations, airports, or hometowns. Contact
-                  information remains hidden until a companion join request is accepted.
+                <p className="mt-2 text-[15px] leading-relaxed text-[#6F6A5C] dark:text-[#B6A98D]">
+                  Find people to share a ride with to railway stations, airports, or hometowns.
+                  Contact is shown after approval.
                 </p>
               </div>
             </div>
@@ -245,10 +292,12 @@ export const LandingPage: React.FC = () => {
         </section>
       </main>
 
-      <footer className="border-t border-slate-200 bg-[#F8FAFC] py-8">
-        <div className="mx-auto flex max-w-7xl flex-col items-center justify-between gap-4 px-4 text-xs text-[#64748B] sm:flex-row sm:px-6 lg:px-8">
-          <p className="font-medium text-[#172554]">Campus Connect — One Campus. Everything Connected.</p>
-          <p>Engineering Campus Opportunity &amp; Utilities Platform</p>
+      <footer className="border-t border-[#F0E8D0] bg-white py-8 dark:border-[#3A2F1C] dark:bg-[#261F12]">
+        <div className="mx-auto flex max-w-7xl flex-col items-center justify-between gap-4 px-4 text-sm text-[#6F6A5C] sm:flex-row sm:px-6 lg:px-8 dark:text-[#B6A98D]">
+          <p className="font-semibold text-[#4A3300] dark:text-[#FAF3E0]">
+            Campus Connect — One Campus. Everything Connected.
+          </p>
+          <p>Rajagiri Campus Platform</p>
         </div>
       </footer>
     </div>

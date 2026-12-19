@@ -37,25 +37,67 @@ export function normalizeExternalUrlInput(raw?: string | null): string | null {
   return getSafeExternalUrl(candidate);
 }
 
+const SHORT_MONTHS = [
+  'Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun',
+  'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec',
+];
+
+function formatClock(date: Date): string {
+  const hours24 = date.getHours();
+  const minutes = date.getMinutes();
+  const suffix = hours24 >= 12 ? 'pm' : 'am';
+  const hours12 = hours24 % 12 === 0 ? 12 : hours24 % 12;
+  const mm = String(minutes).padStart(2, '0');
+  return `${hours12}:${mm} ${suffix}`;
+}
+
 export function formatDateShort(iso: string): string {
   const date = new Date(iso);
   if (Number.isNaN(date.getTime())) return 'TBD';
-  return date.toLocaleDateString('en-IN', {
-    day: 'numeric',
-    month: 'short',
-    year: 'numeric',
-  });
+  return `${date.getDate()} ${SHORT_MONTHS[date.getMonth()]}`;
+}
+
+export function formatDateOnly(rawDate: string): string {
+  if (!rawDate) return 'TBD';
+  // Parse YYYY-MM-DD safely in local time so dates never shift a day
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(rawDate.trim());
+  if (match) {
+    const day = Number(match[3]);
+    const monthIndex = Number(match[2]) - 1;
+    if (monthIndex >= 0 && monthIndex < 12) {
+      return `${day} ${SHORT_MONTHS[monthIndex]}`;
+    }
+  }
+  const date = new Date(rawDate);
+  if (Number.isNaN(date.getTime())) return rawDate;
+  return `${date.getDate()} ${SHORT_MONTHS[date.getMonth()]}`;
+}
+
+export function formatTimeString(rawTime: string): string {
+  if (!rawTime) return '';
+  const match = /^(\d{1,2}):(\d{2})(?:\s*(am|pm))?$/i.exec(rawTime.trim());
+  if (!match) return rawTime;
+  let hours = Number(match[1]);
+  const minutes = match[2];
+  const explicit = match[3]?.toLowerCase();
+  if (explicit) {
+    return `${hours}:${minutes} ${explicit}`;
+  }
+  const suffix = hours >= 12 ? 'pm' : 'am';
+  hours = hours % 12 === 0 ? 12 : hours % 12;
+  return `${hours}:${minutes} ${suffix}`;
 }
 
 export function formatDateTime(iso: string): string {
   const date = new Date(iso);
   if (Number.isNaN(date.getTime())) return 'TBD';
-  return date.toLocaleString('en-IN', {
-    day: 'numeric',
-    month: 'short',
-    hour: 'numeric',
-    minute: '2-digit',
-  });
+  return `${date.getDate()} ${SHORT_MONTHS[date.getMonth()]}, ${formatClock(date)}`;
+}
+
+export function formatTripSchedule(travelDate: string, travelTime: string): string {
+  const d = formatDateOnly(travelDate);
+  const t = formatTimeString(travelTime);
+  return t ? `${d}, ${t}` : d;
 }
 
 export function isDeadlinePassed(iso: string): boolean {
@@ -94,7 +136,7 @@ export function calculateEventRecommendation(
       matchedDomains.length === 1
         ? matchedDomains[0]
         : `${matchedDomains[0]} + ${matchedDomains.length - 1} more`;
-    reasons.push(`Matches your domain interest in ${shortList}`);
+    reasons.push(`Matches your interest: ${shortList}`);
   }
 
   const normalizedInterests = profile.interests.map((i) => i.toLowerCase());
@@ -104,7 +146,7 @@ export function calculateEventRecommendation(
   );
   if (matchedInterests.length > 0) {
     score += Math.min(20, matchedInterests.length * 10);
-    reasons.push(`Aligns with your interest in ${matchedInterests[0]}`);
+    reasons.push(`Matches your hobby: ${matchedInterests[0]}`);
   }
 
   const normalizedUserDept = normalizeDepartmentName(profile.department);
@@ -132,7 +174,7 @@ export function calculateEventRecommendation(
 
   if (profile.role === 'student' && semesterEligible) {
     score += 20;
-    reasons.push(`Eligible for S${profile.semester}`);
+    reasons.push(`Sem ${profile.semester}`);
   } else if (profile.role === 'student' && !semesterEligible) {
     score -= 25;
   }
@@ -149,7 +191,7 @@ export function calculateEventRecommendation(
   const summaryReason =
     reasons.length > 0
       ? reasons.slice(0, 2).join(' · ')
-      : `Open to even-semester students (${allowedSemesters.map((s) => `S${s}`).join(', ')})`;
+      : `Open to ${allowedSemesters.map((s) => `S${s}`).join(', ')}`;
 
   return {
     event,
@@ -269,20 +311,16 @@ export function evaluateTravelEligibility(
   if (trip.genderPreference === 'female_only') {
     if (!profile.gender || profile.gender === 'prefer_not_to_say') {
       needsGenderProfile = true;
-      reasons.push(
-        'Female companions only — set your gender in Profile to verify eligibility'
-      );
+      reasons.push('Women only — set your gender in Profile');
     } else if (profile.gender !== 'female') {
-      reasons.push('Female travel companions only');
+      reasons.push('Women only');
     }
   } else if (trip.genderPreference === 'male_only') {
     if (!profile.gender || profile.gender === 'prefer_not_to_say') {
       needsGenderProfile = true;
-      reasons.push(
-        'Male companions only — set your gender in Profile to verify eligibility'
-      );
+      reasons.push('Men only — set your gender in Profile');
     } else if (profile.gender !== 'male') {
-      reasons.push('Male travel companions only');
+      reasons.push('Men only');
     }
   }
 

@@ -129,6 +129,10 @@ create table if not exists private.profile_contacts (
   updated_at timestamptz not null default timezone('utc', now())
 );
 
+alter table private.profile_contacts
+  drop column if exists phone_verified,
+  drop column if exists phone_verified_at;
+
 -- Non-recursive role & immutability helpers (SECURITY DEFINER + pinned search_path)
 create or replace function public.is_admin(user_uuid uuid)
 returns boolean
@@ -503,6 +507,9 @@ begin
 end;
 $$;
 
+drop function if exists public.get_my_phone_details();
+drop function if exists public.sync_my_verified_phone();
+
 -- Safe non-PII directory view for campus member discovery
 drop view if exists public.campus_profiles;
 create view public.campus_profiles
@@ -653,6 +660,7 @@ create table if not exists public.events (
   target_semesters integer[] not null default '{}',
   eligibility text not null default 'Open to all engineering students',
   external_registration_url text,
+  contact_phone text not null default '',
   max_capacity integer check (max_capacity is null or max_capacity > 0),
   registration_link_clicks integer not null default 0 check (registration_link_clicks >= 0),
   status text not null default 'published' check (status in ('draft', 'published', 'cancelled', 'completed')),
@@ -668,6 +676,7 @@ alter table public.events
   add column if not exists target_semesters integer[] not null default '{}',
   add column if not exists eligibility text not null default 'Open to all engineering students',
   add column if not exists external_registration_url text,
+  add column if not exists contact_phone text not null default '',
   add column if not exists max_capacity integer,
   add column if not exists registration_link_clicks integer not null default 0;
 
@@ -970,11 +979,15 @@ create table if not exists public.lost_found_reports (
   incident_at timestamptz not null,
   image_url text,
   contact_channel text not null default 'In-App Protected Relay',
+  contact_phone text not null default '',
   status text not null default 'active' check (status in ('active', 'recovered', 'expired')),
   expires_at timestamptz not null default (timezone('utc', now()) + interval '30 days'),
   created_at timestamptz not null default timezone('utc', now()),
   updated_at timestamptz not null default timezone('utc', now())
 );
+
+alter table public.lost_found_reports
+  add column if not exists contact_phone text not null default '';
 
 create index if not exists idx_lost_found_status_type on public.lost_found_reports(status, report_type);
 create index if not exists idx_lost_found_category on public.lost_found_reports(category);
@@ -1041,9 +1054,13 @@ create table if not exists public.marketplace_listings (
   image_urls text[] not null default '{}',
   status text not null default 'available' check (status in ('available', 'reserved', 'sold')),
   organizer_rules_acknowledged boolean not null default false,
+  contact_phone text not null default '',
   created_at timestamptz not null default timezone('utc', now()),
   updated_at timestamptz not null default timezone('utc', now())
 );
+
+alter table public.marketplace_listings
+  add column if not exists contact_phone text not null default '';
 
 -- Idempotent migration: remove legacy 'exchange' listing type and exchange_for column
 update public.marketplace_listings
@@ -1217,6 +1234,7 @@ create table if not exists public.travel_requests (
   available_seats integer not null default 1 check (available_seats >= 0 and available_seats <= 10),
   gender_preference text not null default 'any' check (gender_preference in ('any', 'female_only', 'male_only')),
   companion_requirements text not null default '',
+  contact_phone text not null default '',
   notes text not null default '',
   status text not null default 'open' check (status in ('open', 'full', 'completed', 'cancelled', 'expired')),
   flagged_count integer not null default 0 check (flagged_count >= 0),
@@ -1227,7 +1245,8 @@ create table if not exists public.travel_requests (
 -- Idempotent additive/cleanup columns & constraints for existing travel_requests tables
 alter table public.travel_requests
   add column if not exists gender_preference text not null default 'any',
-  add column if not exists companion_requirements text not null default '';
+  add column if not exists companion_requirements text not null default '',
+  add column if not exists contact_phone text not null default '';
 
 alter table public.travel_requests
   drop column if exists department_requirement;

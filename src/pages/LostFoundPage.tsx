@@ -3,11 +3,12 @@ import { Link } from 'react-router-dom';
 import {
   CheckCircle2,
   Mail,
-  MessageSquare,
+  MapPin,
   PackageSearch,
+  Phone,
   Plus,
   Search,
-  SearchCheck,
+  SlidersHorizontal,
   Trash2,
   X,
 } from 'lucide-react';
@@ -16,10 +17,8 @@ import { ConfirmDialog, EmptyState, ErrorBanner } from '../components/ui/StateVi
 import { LOST_FOUND_CATEGORIES } from '../constants/campus';
 import { useApp } from '../context/AppContext';
 import { LostFoundReport } from '../types/campus';
-import {
-  getFoundConfirmationsForReport,
-  parseFoundConfirmationMessage,
-} from '../utils/lostFound';
+import { getFoundConfirmationsForReport } from '../utils/lostFound';
+import { getSafeTelHref } from '../utils/phone';
 import { findPotentialLostFoundMatches, formatDateTime } from '../utils/recommendations';
 
 export const LostFoundPage: React.FC = () => {
@@ -29,20 +28,20 @@ export const LostFoundPage: React.FC = () => {
     lostFoundMessages,
     markLostFoundRecovered,
     deleteLostFoundReport,
-    sendLostFoundMessage,
     confirmLostItemFound,
   } = useApp();
 
   const [typeFilter, setTypeFilter] = useState<'all' | 'lost' | 'found'>('all');
   const [categoryFilter, setCategoryFilter] = useState<string>('all');
   const [statusFilter, setStatusFilter] = useState<'active' | 'recovered' | 'all'>('active');
-  const [sortBy, setSortBy] = useState<'newest' | 'oldest' | 'matches'>('newest');
+  const [sortBy, setSortBy] = useState<'newest' | 'oldest'>('newest');
+  const [filtersOpen, setFiltersOpen] = useState(false);
   const [search, setSearch] = useState('');
-  const [selectedReport, setSelectedReport] = useState<LostFoundReport | null>(null);
+  const [selectedReportId, setSelectedReportId] = useState<string | null>(null);
+  const [mobileDetailOpen, setMobileDetailOpen] = useState(false);
   const [deleteTargetId, setDeleteTargetId] = useState<string | null>(null);
-  const [messageText, setMessageText] = useState('');
 
-  // "Found It" confirmation workflow state
+  // "I found this" confirmation workflow state
   const [foundItOpen, setFoundItOpen] = useState(false);
   const [foundContactDetails, setFoundContactDetails] = useState('');
   const [foundNote, setFoundNote] = useState('');
@@ -51,17 +50,6 @@ export const LostFoundPage: React.FC = () => {
   const [foundError, setFoundError] = useState<string | null>(null);
   const [foundSuccess, setFoundSuccess] = useState<string | null>(null);
 
-  const openReportModal = (report: LostFoundReport, openFoundForm = false) => {
-    setSelectedReport(report);
-    setFoundItOpen(openFoundForm);
-    setFoundContactDetails(currentUser?.email ?? '');
-    setFoundNote('');
-    setFoundConfirmed(false);
-    setFoundError(null);
-    setFoundSuccess(null);
-  };
-
-  // Auto-hide expired items from active view
   const normalizedReports = useMemo(() => {
     const now = Date.now();
     return lostFoundReports.map((r) =>
@@ -88,36 +76,40 @@ export const LostFoundPage: React.FC = () => {
       if (sortBy === 'oldest') {
         return new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime();
       }
-      if (sortBy === 'matches') {
-        const ma = findPotentialLostFoundMatches(a, normalizedReports).length;
-        const mb = findPotentialLostFoundMatches(b, normalizedReports).length;
-        if (mb !== ma) return mb - ma;
-      }
       return new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime();
     });
   }, [normalizedReports, typeFilter, categoryFilter, statusFilter, sortBy, search]);
 
-  const selectedMatches = useMemo(() => {
-    if (!selectedReport) return [];
-    return findPotentialLostFoundMatches(selectedReport, normalizedReports);
-  }, [selectedReport, normalizedReports]);
+  const selectedReport =
+    filtered.find((r) => r.id === selectedReportId) ??
+    normalizedReports.find((r) => r.id === selectedReportId) ??
+    filtered[0] ??
+    null;
 
-  const selectedMessages = useMemo(() => {
-    if (!selectedReport) return [];
-    return lostFoundMessages.filter((m) => m.reportId === selectedReport.id);
-  }, [selectedReport, lostFoundMessages]);
+  const openReport = (report: LostFoundReport, openFoundForm = false) => {
+    setSelectedReportId(report.id);
+    setMobileDetailOpen(true);
+    setFoundItOpen(openFoundForm);
+    setFoundContactDetails(currentUser?.email ?? '');
+    setFoundNote('');
+    setFoundConfirmed(false);
+    setFoundError(null);
+    setFoundSuccess(null);
+  };
+
+  const isSelectedReportOwner = Boolean(
+    selectedReport && currentUser && selectedReport.reporterId === currentUser.id
+  );
+
+  const selectedMatches = useMemo(() => {
+    if (!selectedReport || !isSelectedReportOwner) return [];
+    return findPotentialLostFoundMatches(selectedReport, normalizedReports);
+  }, [selectedReport, isSelectedReportOwner, normalizedReports]);
 
   const selectedFoundConfirmations = useMemo(() => {
     if (!selectedReport) return [];
     return getFoundConfirmationsForReport(selectedReport.id, lostFoundMessages);
   }, [selectedReport, lostFoundMessages]);
-
-  const handleSendMessage = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!selectedReport || !messageText.trim()) return;
-    const res = await sendLostFoundMessage(selectedReport.id, messageText);
-    if (res.ok) setMessageText('');
-  };
 
   const handleConfirmFoundSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -126,15 +118,15 @@ export const LostFoundPage: React.FC = () => {
     setFoundSuccess(null);
 
     if (!foundConfirmed) {
-      setFoundError('Please tick the confirmation box to confirm that you found this item.');
+      setFoundError('Please tick the box to confirm you found this item.');
       return;
     }
     if (!foundContactDetails.trim()) {
-      setFoundError('Please enter your contact details so the owner can reach you.');
+      setFoundError('Please add your contact details.');
       return;
     }
     if (!foundNote.trim()) {
-      setFoundError('Please enter a note explaining where the item was found or how to collect it.');
+      setFoundError('Please add a note explaining where to collect it.');
       return;
     }
 
@@ -146,488 +138,461 @@ export const LostFoundPage: React.FC = () => {
     setFoundSubmitting(false);
 
     if (!res.ok) {
-      setFoundError(res.error || 'Could not send your found confirmation.');
+      setFoundError(res.error || 'Could not send your message.');
       return;
     }
 
     setFoundItOpen(false);
     setFoundNote('');
     setFoundConfirmed(false);
-    setFoundSuccess(
-      `Confirmed! Your contact details and note have been sent to ${selectedReport.reporterName}.`
+    setFoundSuccess(`Sent to ${selectedReport.reporterName}.`);
+  };
+
+  const renderDetail = (report: LostFoundReport) => {
+    const canConfirmFound =
+      report.reportType === 'lost' &&
+      report.status === 'active' &&
+      Boolean(currentUser) &&
+      report.reporterId !== currentUser?.id;
+    const telHref = getSafeTelHref(report.contactPhone);
+
+    return (
+      <div className="flex h-full flex-col bg-white dark:bg-[#261F12]">
+        <div className="flex items-center justify-between gap-3 border-b border-[#F0E8D0] px-5 py-3.5 dark:border-[#3A2F1C]">
+          <div className="flex items-center gap-2 min-w-0">
+            <button
+              type="button"
+              onClick={() => setMobileDetailOpen(false)}
+              aria-label="Back to list"
+              className="rounded-full p-2 text-[#6F6A5C] hover:bg-[#FFFBF0] lg:hidden dark:text-[#B6A98D]"
+            >
+              <X className="h-5 w-5" />
+            </button>
+            <h2 className="truncate text-[16px] font-semibold text-[#4A3300] dark:text-[#FAF3E0]">
+              Item details
+            </h2>
+          </div>
+
+          <span
+            className={`rounded-full px-3 py-0.5 text-xs font-semibold ${
+              report.reportType === 'lost'
+                ? 'bg-[#EA0038]/10 text-[#EA0038]'
+                : 'bg-[#E6F7ED] text-[#137333] dark:bg-[#14532D]/60 dark:text-[#86EFAC]'
+            }`}
+          >
+            {report.reportType === 'lost' ? 'Lost' : 'Found'}
+          </span>
+        </div>
+
+        <div className="flex-1 overflow-y-auto p-5 space-y-5">
+          {report.imageUrl && (
+            <img
+              src={report.imageUrl}
+              alt={report.itemName}
+              referrerPolicy="no-referrer"
+              className="max-h-72 w-full rounded-2xl object-cover bg-[#FFFBF0]"
+            />
+          )}
+
+          <div>
+            <div className="flex flex-wrap items-center gap-2 text-xs text-[#6F6A5C] dark:text-[#B6A98D]">
+              <span>{report.category}</span>
+              <span>·</span>
+              <span className="capitalize">{report.status}</span>
+              {report.isDemo && (
+                <span className="rounded-full bg-[#FFFBF0] px-2 py-0.5 font-medium dark:bg-[#3A2F1C]">
+                  Sample
+                </span>
+              )}
+            </div>
+
+            <h3 className="mt-1.5 text-2xl font-bold text-[#1F1A0F] dark:text-[#FAF3E0]">
+              {report.itemName}
+            </h3>
+
+            <p className="mt-2 flex flex-wrap items-center gap-2 text-[15px] text-[#6F6A5C] dark:text-[#B6A98D]">
+              <MapPin className="h-4 w-4 text-[#4A3300]" />
+              <span>{report.location}</span>
+              <span>·</span>
+              <span className="tabular-nums">{formatDateTime(report.incidentAt)}</span>
+            </p>
+            <p className="mt-1 text-sm text-[#6F6A5C] dark:text-[#B6A98D]">
+              Posted by <span className="font-medium text-[#1F1A0F] dark:text-[#FAF3E0]">{report.reporterName}</span>
+            </p>
+          </div>
+
+          <p className="text-[16px] leading-relaxed whitespace-pre-line text-[#1F1A0F] dark:text-[#FAF3E0]">
+            {report.description}
+          </p>
+
+          {report.contactPhone && (
+            <div className="inline-flex items-center gap-2 rounded-full bg-[#FFFBF0] px-4 py-2 text-[15px] dark:bg-[#3A2F1C]">
+              <Phone className="h-4 w-4 text-[#4A3300]" />
+              {telHref ? (
+                <a href={telHref} className="font-semibold text-[#4A3300] hover:underline">
+                  {report.contactPhone}
+                </a>
+              ) : (
+                <span className="font-semibold text-[#1F1A0F] dark:text-[#FAF3E0]">
+                  {report.contactPhone}
+                </span>
+              )}
+            </div>
+          )}
+
+          {/* I found this action & form */}
+          {canConfirmFound && (
+            <div className="rounded-2xl bg-[#FFF3C4]/45 p-4 space-y-3 dark:bg-[#FFC107]/15">
+              {foundSuccess && (
+                <div className="flex items-center gap-2 rounded-xl bg-white px-3.5 py-2.5 text-sm font-medium text-[#4A3300] dark:bg-[#261F12] dark:text-[#FFC107]">
+                  <CheckCircle2 className="h-4 w-4 shrink-0" />
+                  <span>{foundSuccess}</span>
+                </div>
+              )}
+
+              {!foundItOpen ? (
+                <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+                  <div>
+                    <p className="text-[15px] font-semibold text-[#4A3300] dark:text-[#FAF3E0]">
+                      Found this item?
+                    </p>
+                    <p className="text-sm text-[#6F6A5C] dark:text-[#B6A98D]">
+                      Share your contact details and a note with {report.reporterName}.
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setFoundItOpen(true);
+                      setFoundError(null);
+                      setFoundSuccess(null);
+                    }}
+                    className="inline-flex min-h-[44px] shrink-0 items-center justify-center rounded-full bg-[#FFC107] px-5 py-2 text-[15px] font-semibold text-[#3B2A00] hover:bg-[#E59F00]"
+                  >
+                    I found this
+                  </button>
+                </div>
+              ) : (
+                <form onSubmit={handleConfirmFoundSubmit} className="space-y-3">
+                  <div className="flex items-center justify-between">
+                    <p className="text-[15px] font-semibold text-[#4A3300] dark:text-[#FAF3E0]">
+                      Send your details
+                    </p>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setFoundItOpen(false);
+                        setFoundError(null);
+                      }}
+                      className="text-sm text-[#6F6A5C] hover:underline"
+                    >
+                      Cancel
+                    </button>
+                  </div>
+
+                  {foundError && (
+                    <ErrorBanner message={foundError} onDismiss={() => setFoundError(null)} />
+                  )}
+
+                  <div className="relative">
+                    <Mail className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-[#6F6A5C]" />
+                    <input
+                      id="found-contact-input"
+                      type="text"
+                      value={foundContactDetails}
+                      onChange={(e) => setFoundContactDetails(e.target.value)}
+                      placeholder="Your phone or college email"
+                      className="min-h-[44px] w-full rounded-full border border-[#F0E8D0] bg-white pl-10 pr-4 text-[15px] text-[#1F1A0F] focus:border-[#4A3300] focus:outline-none dark:border-[#3A2F1C] dark:bg-[#261F12] dark:text-[#FAF3E0]"
+                    />
+                  </div>
+
+                  <textarea
+                    id="found-note-input"
+                    rows={3}
+                    value={foundNote}
+                    onChange={(e) => setFoundNote(e.target.value)}
+                    placeholder="Where you found it and where to collect it"
+                    className="w-full rounded-2xl border border-[#F0E8D0] bg-white px-4 py-2.5 text-[15px] text-[#1F1A0F] focus:border-[#4A3300] focus:outline-none dark:border-[#3A2F1C] dark:bg-[#261F12] dark:text-[#FAF3E0]"
+                  />
+
+                  <label className="flex cursor-pointer items-start gap-2.5 text-sm text-[#1F1A0F] dark:text-[#FAF3E0]">
+                    <input
+                      type="checkbox"
+                      checked={foundConfirmed}
+                      onChange={(e) => setFoundConfirmed(e.target.checked)}
+                      className="mt-1 h-4 w-4 accent-[#FFC107]"
+                    />
+                    <span>I found this item and want to send my contact details.</span>
+                  </label>
+
+                  <button
+                    type="submit"
+                    disabled={foundSubmitting}
+                    className="min-h-[44px] w-full rounded-full bg-[#FFC107] px-5 py-2 text-[15px] font-semibold text-[#3B2A00] hover:bg-[#E59F00] disabled:opacity-60"
+                  >
+                    {foundSubmitting ? 'Sending...' : 'Send details'}
+                  </button>
+                </form>
+              )}
+            </div>
+          )}
+
+          {/* Received Finder Confirmations */}
+          {selectedFoundConfirmations.length > 0 && (
+            <div className="space-y-2.5 rounded-2xl bg-[#FFF3C4]/40 p-4 dark:bg-[#FFC107]/15">
+              <p className="text-sm font-semibold text-[#4A3300] dark:text-[#FFC107]">
+                Found confirmations ({selectedFoundConfirmations.length})
+              </p>
+              {selectedFoundConfirmations.map((conf) => (
+                <div
+                  key={conf.id}
+                  className="rounded-xl bg-white p-3.5 text-sm space-y-1 dark:bg-[#261F12]"
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="font-semibold text-[#1F1A0F] dark:text-[#FAF3E0]">
+                      {conf.senderName}
+                    </span>
+                    <span className="text-xs text-[#6F6A5C] tabular-nums">
+                      {formatDateTime(conf.createdAt)}
+                    </span>
+                  </div>
+                  <p className="text-[#4A3300] font-medium">{conf.contactDetails}</p>
+                  <p className="text-[#6F6A5C] whitespace-pre-line dark:text-[#B6A98D]">
+                    {conf.note}
+                  </p>
+                </div>
+              ))}
+            </div>
+          )}
+
+          {/* Possible matches (owner only) */}
+          {isSelectedReportOwner && selectedMatches.length > 0 && (
+            <div className="space-y-2 rounded-2xl bg-[#FFFBF0] p-4 dark:bg-[#1B160C]">
+              <p className="text-sm font-semibold text-[#4A3300] dark:text-[#FFC107]">
+                {selectedMatches.length} possible {selectedMatches.length === 1 ? 'match' : 'matches'}
+              </p>
+              {selectedMatches.map(({ report: match, confidence, matchReasons }) => (
+                <button
+                  key={match.id}
+                  type="button"
+                  onClick={() => openReport(match, false)}
+                  className="flex w-full items-center justify-between gap-3 rounded-xl bg-white px-3.5 py-3 text-left text-sm hover:bg-[#FFF3C4]/40 dark:bg-[#261F12]"
+                >
+                  <div className="min-w-0">
+                    <p className="truncate font-semibold text-[#1F1A0F] dark:text-[#FAF3E0]">
+                      {match.itemName}
+                    </p>
+                    <p className="truncate text-xs text-[#6F6A5C] dark:text-[#B6A98D]">
+                      {matchReasons.join(' · ')} · {match.location}
+                    </p>
+                  </div>
+                  <span className="shrink-0 text-xs font-semibold text-[#4A3300] tabular-nums dark:text-[#FFC107]">
+                    {confidence}%
+                  </span>
+                </button>
+              ))}
+            </div>
+          )}
+
+          {report.reporterId === currentUser?.id && (
+            <div className="flex flex-wrap items-center gap-3 border-t border-[#F0E8D0] pt-4 dark:border-[#3A2F1C]">
+              {report.status === 'active' && (
+                <button
+                  type="button"
+                  onClick={async () => {
+                    await markLostFoundRecovered(report.id);
+                  }}
+                  className="inline-flex min-h-[42px] items-center gap-2 rounded-full bg-[#FFC107] px-5 py-2 text-sm font-semibold text-[#3B2A00] hover:bg-[#E59F00]"
+                >
+                  <CheckCircle2 className="h-4 w-4" />
+                  Mark returned
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={() => setDeleteTargetId(report.id)}
+                className="inline-flex min-h-[42px] items-center gap-1.5 rounded-full border border-[#EA0038]/25 px-4 py-2 text-sm font-medium text-[#EA0038] hover:bg-[#EA0038]/5"
+              >
+                <Trash2 className="h-4 w-4" />
+                Delete
+              </button>
+            </div>
+          )}
+        </div>
+      </div>
     );
   };
 
-  const canConfirmSelectedFound =
-    Boolean(selectedReport) &&
-    selectedReport?.reportType === 'lost' &&
-    selectedReport.status === 'active' &&
-    Boolean(currentUser) &&
-    selectedReport.reporterId !== currentUser?.id;
-
   return (
-    <div className="space-y-6">
-      <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
-        <div>
-          <h1 className="font-display text-2xl font-bold text-[#172554]">Campus Lost & Found</h1>
-          <p className="mt-1 text-sm text-[#64748B]">
-            Recover lost academic items, electronics, and ID cards through protected in-app relay.
-          </p>
-        </div>
-
-        <Link
-          to="/lost-found/new"
-          className="inline-flex items-center gap-2 rounded-lg bg-[#2563EB] px-4 py-2 text-xs font-semibold text-white hover:bg-blue-700 whitespace-nowrap"
-        >
-          <Plus className="h-4 w-4" />
-          Report Lost or Found Item
-        </Link>
-      </div>
-
-      {/* Filters */}
-      <div className="flex flex-col gap-3 rounded-xl border border-slate-200 bg-white p-4 lg:flex-row lg:items-center lg:justify-between">
-        <div className="flex flex-wrap items-center gap-1 rounded-lg bg-slate-100 p-1">
-          {(['all', 'lost', 'found'] as const).map((t) => (
+    <div className="relative flex min-h-[calc(100vh-4rem)] flex-col lg:h-[calc(100vh-4rem)] lg:flex-row lg:overflow-hidden">
+      {/* Left List Pane */}
+      <div className="flex w-full flex-col border-r border-[#F0E8D0] bg-white lg:w-[400px] xl:w-[440px] lg:shrink-0 dark:border-[#3A2F1C] dark:bg-[#261F12]">
+        <div className="border-b border-[#F0E8D0] px-4 pt-4 pb-3 space-y-3 dark:border-[#3A2F1C]">
+          <div className="flex items-center justify-between gap-2">
+            <h1 className="text-xl font-bold text-[#4A3300] dark:text-[#FAF3E0]">
+              Lost and Found
+            </h1>
             <button
-              key={t}
               type="button"
-              onClick={() => setTypeFilter(t)}
-              className={`rounded-md px-3 py-1.5 text-xs font-semibold capitalize ${
-                typeFilter === t ? 'bg-white text-[#172554] shadow-sm' : 'text-[#64748B]'
-              }`}
+              onClick={() => setFiltersOpen((v) => !v)}
+              className="inline-flex min-h-[38px] items-center gap-1.5 rounded-full border border-[#F0E8D0] px-3.5 py-1.5 text-sm font-medium text-[#1F1A0F] hover:bg-[#FFFBF0] dark:border-[#3A2F1C] dark:text-[#FAF3E0]"
             >
-              {t === 'all' ? 'All Reports' : t === 'lost' ? 'I Lost Something' : 'Found Items'}
+              <SlidersHorizontal className="h-4 w-4" />
+              Filters
             </button>
-          ))}
-        </div>
-
-        <div className="flex flex-wrap items-center gap-3">
-          <select
-            aria-label="Filter by item category"
-            value={categoryFilter}
-            onChange={(e) => setCategoryFilter(e.target.value)}
-            className="rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs font-medium text-[#0F172A]"
-          >
-            <option value="all">All Categories</option>
-            {LOST_FOUND_CATEGORIES.map((c) => (
-              <option key={c} value={c}>
-                {c}
-              </option>
-            ))}
-          </select>
-
-          <select
-            aria-label="Filter by status"
-            value={statusFilter}
-            onChange={(e) => setStatusFilter(e.target.value as 'active' | 'recovered' | 'all')}
-            className="rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs font-medium text-[#0F172A]"
-          >
-            <option value="active">Active Reports</option>
-            <option value="recovered">Recovered / Returned</option>
-            <option value="all">All Statuses</option>
-          </select>
-
-          <select
-            aria-label="Sort lost and found reports"
-            value={sortBy}
-            onChange={(e) => setSortBy(e.target.value as 'newest' | 'oldest' | 'matches')}
-            className="rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs font-medium text-[#0F172A]"
-          >
-            <option value="newest">Newest First</option>
-            <option value="oldest">Oldest First</option>
-            <option value="matches">Most Matches</option>
-          </select>
+          </div>
 
           <div className="relative">
-            <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
+            <Search className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-[#6F6A5C]" />
             <input
               type="search"
               value={search}
               onChange={(e) => setSearch(e.target.value)}
-              placeholder="Search item or location..."
-              className="rounded-lg border border-slate-200 py-2 pl-9 pr-3 text-sm focus:border-[#2563EB] focus:outline-none"
+              placeholder="Search items or places"
+              className="min-h-[42px] w-full rounded-full bg-[#FFFBF0] py-2 pl-10 pr-4 text-[15px] text-[#1F1A0F] placeholder:text-[#6F6A5C] focus:outline-none focus:ring-2 focus:ring-[#FFC107]/50 dark:bg-[#1B160C] dark:text-[#FAF3E0] dark:placeholder:text-[#B6A98D]"
             />
           </div>
+
+          <div className="flex items-center gap-2">
+            {(
+              [
+                ['all', 'All'],
+                ['lost', 'Lost'],
+                ['found', 'Found'],
+              ] as const
+            ).map(([t, label]) => (
+              <button
+                key={t}
+                type="button"
+                onClick={() => setTypeFilter(t)}
+                className={`min-h-[34px] rounded-full px-4 py-1 text-sm font-medium transition-colors ${
+                  typeFilter === t
+                    ? t === 'lost'
+                      ? 'bg-[#EA0038]/12 text-[#EA0038]'
+                      : 'bg-[#FFF3C4] text-[#4A3300] dark:bg-[#FFC107]/30 dark:text-[#FFC107]'
+                    : 'bg-[#FFFBF0] text-[#6F6A5C] dark:bg-[#3A2F1C] dark:text-[#B6A98D]'
+                }`}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
+
+          {filtersOpen && (
+            <div className="grid gap-2 rounded-2xl border border-[#F0E8D0] bg-[#FFFBF0] p-3.5 dark:border-[#3A2F1C] dark:bg-[#1B160C]">
+              <select
+                aria-label="Filter by category"
+                value={categoryFilter}
+                onChange={(e) => setCategoryFilter(e.target.value)}
+                className="min-h-[40px] rounded-xl border border-[#F0E8D0] bg-white px-3 text-sm dark:border-[#3A2F1C] dark:bg-[#261F12]"
+              >
+                <option value="all">All categories</option>
+                {LOST_FOUND_CATEGORIES.map((c) => (
+                  <option key={c} value={c}>
+                    {c}
+                  </option>
+                ))}
+              </select>
+              <div className="grid grid-cols-2 gap-2">
+                <select
+                  aria-label="Filter by status"
+                  value={statusFilter}
+                  onChange={(e) => setStatusFilter(e.target.value as 'active' | 'recovered' | 'all')}
+                  className="min-h-[40px] rounded-xl border border-[#F0E8D0] bg-white px-3 text-sm dark:border-[#3A2F1C] dark:bg-[#261F12]"
+                >
+                  <option value="active">Active</option>
+                  <option value="recovered">Returned</option>
+                  <option value="all">All</option>
+                </select>
+                <select
+                  aria-label="Sort reports"
+                  value={sortBy}
+                  onChange={(e) => setSortBy(e.target.value as 'newest' | 'oldest')}
+                  className="min-h-[40px] rounded-xl border border-[#F0E8D0] bg-white px-3 text-sm dark:border-[#3A2F1C] dark:bg-[#261F12]"
+                >
+                  <option value="newest">Newest</option>
+                  <option value="oldest">Oldest</option>
+                </select>
+              </div>
+            </div>
+          )}
+        </div>
+
+        <div className="flex-1 overflow-y-auto divide-y divide-[#F0E8D0] dark:divide-[#3A2F1C]">
+          {filtered.length === 0 ? (
+            <div className="p-5">
+              <EmptyState
+                icon={<PackageSearch className="h-6 w-6" />}
+                title="No reports yet"
+                description="Tap + to report a lost or found item."
+              />
+            </div>
+          ) : (
+            filtered.map((report) => {
+              const isOwner = Boolean(currentUser) && report.reporterId === currentUser?.id;
+              const matchCount = isOwner
+                ? findPotentialLostFoundMatches(report, normalizedReports).length
+                : 0;
+              const confirmations = getFoundConfirmationsForReport(report.id, lostFoundMessages);
+              return (
+                <LostFoundCard
+                  key={report.id}
+                  report={report}
+                  matchCount={matchCount}
+                  currentUserId={currentUser?.id}
+                  foundConfirmationCount={confirmations.length}
+                  selected={selectedReport?.id === report.id}
+                  onSelect={(rep) => openReport(rep, false)}
+                  onFoundIt={(rep) => openReport(rep, true)}
+                />
+              );
+            })
+          )}
         </div>
       </div>
 
-      {filtered.length === 0 ? (
-        <EmptyState
-          icon={<PackageSearch className="h-5 w-5" />}
-          title="No lost or found reports match"
-          description="File a report if you misplaced or found an item on campus."
-        />
-      ) : (
-        <div className="grid gap-5 md:grid-cols-2 lg:grid-cols-3">
-          {filtered.map((report) => {
-            const matches = findPotentialLostFoundMatches(report, normalizedReports);
-            const confirmations = getFoundConfirmationsForReport(report.id, lostFoundMessages);
-            return (
-              <LostFoundCard
-                key={report.id}
-                report={report}
-                matchCount={matches.length}
-                currentUserId={currentUser?.id}
-                foundConfirmationCount={confirmations.length}
-                onSelect={(rep) => openReportModal(rep, false)}
-                onFoundIt={(rep) => openReportModal(rep, true)}
-              />
-            );
-          })}
-        </div>
-      )}
-
-      {/* Report Detail + Found It Confirmation + Potential Matching + Protected Relay Modal */}
-      {selectedReport && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#0F172A]/45 p-4">
-          <div className="max-h-[90vh] w-full max-w-2xl overflow-y-auto rounded-2xl border border-slate-200 bg-white p-6 shadow-xl">
-            <div className="flex items-start justify-between gap-4">
-              <div>
-                <p
-                  className={`text-xs font-semibold ${
-                    selectedReport.reportType === 'lost' ? 'text-[#DC2626]' : 'text-[#16A34A]'
-                  }`}
-                >
-                  {selectedReport.reportType === 'lost' ? 'Lost Item Report' : 'Found Item Report'}{' '}
-                  <span aria-hidden="true">·</span> {selectedReport.category}
-                </p>
-                <h2 className="mt-1 font-display text-xl font-bold text-[#172554]">
-                  {selectedReport.itemName}
-                </h2>
-              </div>
-
-              <button
-                type="button"
-                onClick={() => setSelectedReport(null)}
-                aria-label="Close modal"
-                className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-100"
-              >
-                <X className="h-5 w-5" />
-              </button>
-            </div>
-
-            <p className="mt-3 text-sm leading-relaxed text-[#64748B]">
-              {selectedReport.description}
-            </p>
-            <p className="mt-2 text-xs text-[#64748B]">
-              Location: <strong className="text-[#0F172A]">{selectedReport.location}</strong>{' '}
-              <span aria-hidden="true">·</span> {formatDateTime(selectedReport.incidentAt)}{' '}
-              <span aria-hidden="true">·</span> Reported by{' '}
-              <strong className="text-[#0F172A]">{selectedReport.reporterName}</strong>
-            </p>
-
-            {/* Finder "Found It" Confirmation Action & Form */}
-            {canConfirmSelectedFound && (
-              <div className="mt-5 rounded-xl border border-emerald-200 bg-emerald-50/60 p-4">
-                {foundSuccess && (
-                  <div className="mb-3 flex items-start gap-2 rounded-lg border border-emerald-300 bg-white px-3.5 py-2.5 text-xs font-medium text-[#16A34A]">
-                    <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0" />
-                    <span>{foundSuccess}</span>
-                  </div>
-                )}
-
-                {!foundItOpen ? (
-                  <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
-                    <div>
-                      <p className="text-sm font-semibold text-[#172554]">
-                        Did you find this lost item?
-                      </p>
-                      <p className="mt-0.5 text-xs text-[#64748B]">
-                        Confirm you have it and share your contact details and handover note directly
-                        with {selectedReport.reporterName}.
-                      </p>
-                    </div>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setFoundItOpen(true);
-                        setFoundError(null);
-                        setFoundSuccess(null);
-                      }}
-                      className="inline-flex shrink-0 items-center justify-center gap-1.5 rounded-lg bg-[#16A34A] px-4 py-2 text-xs font-semibold text-white transition-colors hover:bg-green-700"
-                    >
-                      <CheckCircle2 className="h-4 w-4" />
-                      Found It
-                    </button>
-                  </div>
-                ) : (
-                  <form onSubmit={handleConfirmFoundSubmit} className="space-y-3.5">
-                    <div className="flex items-center justify-between gap-2">
-                      <div>
-                        <p className="text-sm font-semibold text-[#172554]">
-                          Confirm Found Item &amp; Send Contact Details
-                        </p>
-                        <p className="text-xs text-[#64748B]">
-                          Your details and note will be delivered directly to{' '}
-                          <strong>{selectedReport.reporterName}</strong>.
-                        </p>
-                      </div>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setFoundItOpen(false);
-                          setFoundError(null);
-                        }}
-                        className="rounded-md px-2 py-1 text-xs font-medium text-[#64748B] hover:bg-white hover:text-[#0F172A]"
-                      >
-                        Cancel
-                      </button>
-                    </div>
-
-                    {foundError && (
-                      <ErrorBanner message={foundError} onDismiss={() => setFoundError(null)} />
-                    )}
-
-                    <div>
-                      <label
-                        htmlFor="found-contact-input"
-                        className="block text-xs font-semibold text-[#0F172A]"
-                      >
-                        Your Contact Details *
-                      </label>
-                      <div className="relative mt-1">
-                        <Mail className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
-                        <input
-                          id="found-contact-input"
-                          type="text"
-                          value={foundContactDetails}
-                          onChange={(e) => setFoundContactDetails(e.target.value)}
-                          placeholder="e.g., +91 98765 43210 or yourname@rajagiri.edu.in"
-                          className="w-full rounded-lg border border-slate-300 bg-white py-2 pl-9 pr-3.5 text-sm text-[#0F172A] focus:border-[#16A34A] focus:outline-none"
-                        />
-                      </div>
-                    </div>
-
-                    <div>
-                      <label
-                        htmlFor="found-note-input"
-                        className="block text-xs font-semibold text-[#0F172A]"
-                      >
-                        Note to {selectedReport.reporterName} *
-                      </label>
-                      <textarea
-                        id="found-note-input"
-                        rows={3}
-                        value={foundNote}
-                        onChange={(e) => setFoundNote(e.target.value)}
-                        placeholder="Mention where you found the item, where they can collect it (e.g., Security Desk / CS Block), or when you are available on campus..."
-                        className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3.5 py-2 text-sm text-[#0F172A] focus:border-[#16A34A] focus:outline-none"
-                      />
-                    </div>
-
-                    <label className="flex cursor-pointer items-start gap-2.5 rounded-lg border border-emerald-200 bg-white px-3 py-2.5 text-xs text-[#0F172A]">
-                      <input
-                        type="checkbox"
-                        checked={foundConfirmed}
-                        onChange={(e) => setFoundConfirmed(e.target.checked)}
-                        className="mt-0.5 h-4 w-4 rounded border-slate-300 text-[#16A34A]"
-                      />
-                      <span>
-                        I confirm that I have found this lost item and want to send my contact
-                        details and note to <strong>{selectedReport.reporterName}</strong>.
-                      </span>
-                    </label>
-
-                    <div className="flex justify-end gap-2">
-                      <button
-                        type="submit"
-                        disabled={foundSubmitting}
-                        className="inline-flex items-center gap-1.5 rounded-lg bg-[#16A34A] px-4 py-2 text-xs font-semibold text-white transition-colors hover:bg-green-700 disabled:opacity-60"
-                      >
-                        <CheckCircle2 className="h-4 w-4" />
-                        {foundSubmitting
-                          ? 'Sending Confirmation...'
-                          : 'Confirm & Send Contact Details'}
-                      </button>
-                    </div>
-                  </form>
-                )}
-              </div>
-            )}
-
-            {/* Received Finder Confirmations & Contact Details */}
-            {selectedFoundConfirmations.length > 0 && (
-              <div className="mt-5 rounded-xl border border-emerald-200 bg-emerald-50/70 p-4">
-                <div className="flex items-center gap-2 text-xs font-semibold text-[#16A34A]">
-                  <CheckCircle2 className="h-4 w-4" />
-                  Finder Confirmations &amp; Contact Details ({selectedFoundConfirmations.length})
-                </div>
-                <div className="mt-2.5 space-y-2.5">
-                  {selectedFoundConfirmations.map((conf) => (
-                    <div
-                      key={conf.id}
-                      className="rounded-lg border border-emerald-200 bg-white p-3 text-xs"
-                    >
-                      <div className="flex flex-wrap items-center justify-between gap-2">
-                        <span className="font-semibold text-[#0F172A]">
-                          {conf.senderName}{' '}
-                          <span className="ml-1 inline-block rounded bg-emerald-100 px-1.5 py-0.5 text-[10px] font-semibold text-[#16A34A]">
-                            Confirmed Found
-                          </span>
-                        </span>
-                        <span className="font-mono text-[11px] text-[#64748B] tabular-nums">
-                          {formatDateTime(conf.createdAt)}
-                        </span>
-                      </div>
-                      <p className="mt-2 text-[#0F172A]">
-                        <span className="font-semibold text-[#64748B]">Contact Details:</span>{' '}
-                        <span className="font-medium text-[#172554]">{conf.contactDetails}</span>
-                      </p>
-                      <p className="mt-1 whitespace-pre-line text-[#0F172A]">
-                        <span className="font-semibold text-[#64748B]">Note:</span> {conf.note}
-                      </p>
-                    </div>
-                  ))}
-                </div>
-              </div>
-            )}
-
-            {/* Potential Matches */}
-            {selectedMatches.length > 0 && (
-              <div className="mt-5 rounded-xl border border-[#2563EB]/25 bg-[#2563EB]/[0.04] p-4">
-                <div className="flex items-center gap-2 text-xs font-semibold text-[#2563EB]">
-                  <SearchCheck className="h-4 w-4 text-[#06B6D4]" />
-                  Potential Automated Matches
-                </div>
-                <div className="mt-2.5 space-y-2">
-                  {selectedMatches.map(({ report: match, confidence, matchReasons }) => (
-                    <button
-                      key={match.id}
-                      type="button"
-                      onClick={() => openReportModal(match, false)}
-                      className="flex w-full items-center justify-between rounded-lg bg-white px-3 py-2 text-left text-xs border border-slate-200 hover:border-[#2563EB]"
-                    >
-                      <div>
-                        <p className="font-semibold text-[#0F172A]">{match.itemName}</p>
-                        <p className="text-[#64748B]">
-                          {matchReasons.join(' · ')} · {match.location}
-                        </p>
-                      </div>
-                      <span className="font-mono font-semibold text-[#2563EB] tabular-nums">
-                        {confidence}% match
-                      </span>
-                    </button>
-                  ))}
-                </div>
-              </div>
-            )}
-
-            {selectedReport.reporterId === currentUser?.id && (
-              <div className="mt-4 flex flex-wrap items-center gap-2.5">
-                {selectedReport.status === 'active' && (
-                  <button
-                    type="button"
-                    onClick={async () => {
-                      const res = await markLostFoundRecovered(selectedReport.id);
-                      if (res.ok) {
-                        setSelectedReport({ ...selectedReport, status: 'recovered' });
-                      }
-                    }}
-                    className="inline-flex items-center gap-1.5 rounded-lg bg-[#16A34A] px-4 py-2 text-xs font-semibold text-white hover:bg-green-700"
-                  >
-                    <CheckCircle2 className="h-4 w-4" />
-                    Mark as Recovered / Returned
-                  </button>
-                )}
-                <button
-                  type="button"
-                  onClick={() => setDeleteTargetId(selectedReport.id)}
-                  className="inline-flex items-center gap-1.5 rounded-lg border border-red-200 px-3.5 py-2 text-xs font-semibold text-[#DC2626] hover:bg-red-50"
-                >
-                  <Trash2 className="h-3.5 w-3.5" />
-                  Delete Report
-                </button>
-              </div>
-            )}
-
-            {/* Protected In-App Communication */}
-            <div className="mt-6 border-t border-slate-200 pt-5">
-              <div className="flex items-center gap-2 text-sm font-semibold text-[#172554]">
-                <MessageSquare className="h-4 w-4 text-[#2563EB]" />
-                Protected In-App Communication
-              </div>
-              <p className="mt-1 text-xs text-[#64748B]">
-                Personal phone numbers and emails stay private unless you share them in a handover
-                note. Coordinate handover safely below.
-              </p>
-
-              <div className="mt-3 max-h-44 space-y-2 overflow-y-auto rounded-lg bg-[#F8FAFC] p-3">
-                {selectedMessages.length === 0 ? (
-                  <p className="text-xs text-[#64748B]">No messages yet. Start a handover thread.</p>
-                ) : (
-                  selectedMessages.map((msg) => {
-                    const parsed = parseFoundConfirmationMessage(msg.message);
-                    return (
-                      <div
-                        key={msg.id}
-                        className={`rounded-lg bg-white p-2.5 text-xs border ${
-                          parsed.isFoundConfirmation ? 'border-emerald-200' : 'border-slate-100'
-                        }`}
-                      >
-                        <div className="flex items-center justify-between text-[#64748B]">
-                          <span className="font-semibold text-[#0F172A]">
-                            {msg.senderName}
-                            {parsed.isFoundConfirmation && (
-                              <span className="ml-1.5 rounded bg-emerald-100 px-1.5 py-0.5 text-[10px] font-semibold text-[#16A34A]">
-                                Found It Confirmed
-                              </span>
-                            )}
-                          </span>
-                          <span className="font-mono text-[11px] tabular-nums">
-                            {formatDateTime(msg.createdAt)}
-                          </span>
-                        </div>
-                        {parsed.isFoundConfirmation ? (
-                          <div className="mt-1.5 space-y-1 text-[#0F172A]">
-                            <p>
-                              <span className="font-semibold text-[#64748B]">Contact:</span>{' '}
-                              {parsed.contactDetails}
-                            </p>
-                            <p className="whitespace-pre-line">
-                              <span className="font-semibold text-[#64748B]">Note:</span>{' '}
-                              {parsed.note}
-                            </p>
-                          </div>
-                        ) : (
-                          <p className="mt-1 text-[#0F172A]">{msg.message}</p>
-                        )}
-                      </div>
-                    );
-                  })
-                )}
-              </div>
-
-              <form onSubmit={handleSendMessage} className="mt-3 flex gap-2">
-                <input
-                  type="text"
-                  value={messageText}
-                  onChange={(e) => setMessageText(e.target.value)}
-                  placeholder="Describe identifying details or pickup point..."
-                  className="flex-1 rounded-lg border border-slate-300 px-3 py-2 text-sm focus:border-[#2563EB] focus:outline-none"
-                />
-                <button
-                  type="submit"
-                  className="rounded-lg bg-[#2563EB] px-4 py-2 text-xs font-semibold text-white hover:bg-blue-700"
-                >
-                  Send
-                </button>
-              </form>
-            </div>
+      {/* Desktop Right Detail Pane */}
+      <div className="hidden min-w-0 flex-1 flex-col bg-[#FFFBF0] lg:flex dark:bg-[#1B160C]">
+        {selectedReport ? (
+          renderDetail(selectedReport)
+        ) : (
+          <div className="flex flex-1 items-center justify-center p-10 text-[#6F6A5C] dark:text-[#B6A98D]">
+            Select an item to view details.
           </div>
+        )}
+      </div>
+
+      {/* Mobile Full-screen Detail View */}
+      {mobileDetailOpen && selectedReport && (
+        <div className="fixed inset-0 z-40 flex flex-col bg-white lg:hidden dark:bg-[#261F12]">
+          {renderDetail(selectedReport)}
         </div>
       )}
+
+      {/* Round Green Floating Action Button */}
+      <Link
+        to="/lost-found/new"
+        aria-label="Report item"
+        title="Report item"
+        className="fixed bottom-24 right-5 z-20 flex h-14 w-14 items-center justify-center rounded-full bg-[#FFC107] text-[#3B2A00] shadow-lg transition-transform hover:scale-105 lg:bottom-6 lg:right-6"
+      >
+        <Plus className="h-7 w-7" />
+      </Link>
 
       <ConfirmDialog
         open={Boolean(deleteTargetId)}
-        title="Delete this Lost & Found report?"
-        description="This permanently removes your report and its handover message thread."
-        confirmLabel="Delete Report"
+        title="Delete this report?"
+        description="This permanently removes your report."
+        confirmLabel="Delete"
         danger
         onCancel={() => setDeleteTargetId(null)}
         onConfirm={async () => {
           if (deleteTargetId) {
             const res = await deleteLostFoundReport(deleteTargetId);
-            if (res.ok) setSelectedReport(null);
+            if (res.ok) {
+              setSelectedReportId(null);
+              setMobileDetailOpen(false);
+            }
           }
           setDeleteTargetId(null);
         }}

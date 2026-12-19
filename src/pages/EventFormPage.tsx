@@ -1,6 +1,6 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
-import { ArrowLeft, Trash2, Upload } from 'lucide-react';
+import { ArrowLeft, Phone, Trash2, Upload } from 'lucide-react';
 import { DomainSelector } from '../components/ui/DomainSelector';
 import { ErrorBanner } from '../components/ui/StateViews';
 import {
@@ -13,6 +13,7 @@ import {
 import { useApp } from '../context/AppContext';
 import { uploadCampusImage } from '../lib/supabase';
 import { EventCategory, TechnicalDomain } from '../types/campus';
+import { normalizeMobileNumber } from '../utils/phone';
 import { normalizeExternalUrlInput } from '../utils/recommendations';
 
 function toLocalInput(iso?: string): string {
@@ -24,6 +25,9 @@ function toLocalInput(iso?: string): string {
     d.getHours()
   )}:${pad(d.getMinutes())}`;
 }
+
+const inputClass =
+  'mt-1.5 min-h-[46px] w-full rounded-xl border border-[#F0E8D0] bg-[#FFFBF0] px-4 py-2.5 text-[16px] text-[#1F1A0F] placeholder:text-[#6F6A5C] focus:border-[#4A3300] focus:bg-white focus:outline-none dark:border-[#3A2F1C] dark:bg-[#1B160C] dark:text-[#FAF3E0] dark:placeholder:text-[#B6A98D]';
 
 export const EventFormPage: React.FC = () => {
   const { eventId } = useParams();
@@ -60,6 +64,9 @@ export const EventFormPage: React.FC = () => {
   const [externalRegistrationUrl, setExternalRegistrationUrl] = useState(
     existing?.externalRegistrationUrl ?? ''
   );
+  const [contactPhone, setContactPhone] = useState(
+    existing?.contactPhone ?? currentUser?.phoneNumber ?? ''
+  );
   const [bannerUrl, setBannerUrl] = useState(existing?.bannerUrl ?? '');
   const [bannerPreviewError, setBannerPreviewError] = useState(false);
   const [status, setStatus] = useState<'published' | 'draft'>(
@@ -69,6 +76,12 @@ export const EventFormPage: React.FC = () => {
   const [uploadSuccessMsg, setUploadSuccessMsg] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!contactPhone && currentUser?.phoneNumber) {
+      setContactPhone(currentUser.phoneNumber);
+    }
+  }, [currentUser?.phoneNumber, contactPhone]);
 
   const toggleDept = (dept: string) => {
     setTargetDepartments((prev) =>
@@ -102,9 +115,7 @@ export const EventFormPage: React.FC = () => {
     setBannerPreviewError(false);
     setBannerUrl(res.url);
     setUploadSuccessMsg(
-      res.storageMode === 'supabase'
-        ? 'Banner uploaded to Supabase Storage.'
-        : 'Banner image attached (Demo Mode).'
+      res.storageMode === 'supabase' ? 'Banner uploaded.' : 'Banner added (Sample mode).'
     );
   };
 
@@ -141,6 +152,12 @@ export const EventFormPage: React.FC = () => {
       return;
     }
 
+    const phoneCheck = normalizeMobileNumber(contactPhone);
+    if (!phoneCheck.valid) {
+      setError(phoneCheck.error || 'A valid contact mobile phone number is required.');
+      return;
+    }
+
     const normalizedRegistrationUrl = externalRegistrationUrl.trim()
       ? normalizeExternalUrlInput(externalRegistrationUrl)
       : null;
@@ -167,6 +184,7 @@ export const EventFormPage: React.FC = () => {
       eligibility:
         eligibility.trim() || 'Open to even-semester engineering students (S2, S4, S6, S8)',
       externalRegistrationUrl: normalizedRegistrationUrl ?? undefined,
+      contactPhone: phoneCheck.e164,
       status,
     };
 
@@ -185,23 +203,22 @@ export const EventFormPage: React.FC = () => {
   };
 
   return (
-    <div className="mx-auto max-w-4xl space-y-6">
+    <div className="mx-auto max-w-4xl space-y-5 px-4 py-5 sm:px-6">
       <button
         type="button"
         onClick={() => navigate(-1)}
-        className="inline-flex items-center gap-1.5 text-sm font-medium text-[#64748B] hover:text-[#0F172A]"
+        className="inline-flex min-h-[44px] items-center gap-2 rounded-full px-3 text-[15px] font-medium text-[#4A3300] hover:bg-white dark:text-[#FFC107] dark:hover:bg-[#261F12]"
       >
-        <ArrowLeft className="h-4 w-4" />
-        Back to Organizer Console
+        <ArrowLeft className="h-5 w-5" />
+        Back to Organizer Dashboard
       </button>
 
-      <div className="rounded-2xl border border-slate-200 bg-white p-6 sm:p-8">
-        <h1 className="font-display text-2xl font-bold text-[#172554]">
-          {existing ? 'Edit Campus Event' : 'Create Campus Event'}
+      <div className="rounded-2xl border border-[#F0E8D0] bg-white p-5 sm:p-8 dark:border-[#3A2F1C] dark:bg-[#261F12]">
+        <h1 className="text-2xl font-bold text-[#4A3300] dark:text-[#FAF3E0]">
+          {existing ? 'Edit event' : 'Create event'}
         </h1>
-        <p className="mt-1 text-sm text-[#64748B]">
-          Specify technical domains, target departments, and eligibility so Campus Connect
-          automatically matches the right students.
+        <p className="mt-1 text-[15px] text-[#6F6A5C] dark:text-[#B6A98D]">
+          Add topics, branches, and semesters so the right students see your event first.
         </p>
 
         {error && (
@@ -213,22 +230,26 @@ export const EventFormPage: React.FC = () => {
         <form onSubmit={handleSubmit} className="mt-6 space-y-6">
           <div className="grid gap-4 sm:grid-cols-2">
             <div className="sm:col-span-2">
-              <label className="block text-sm font-medium text-[#0F172A]">Event Title</label>
+              <label className="block text-sm font-medium text-[#1F1A0F] dark:text-[#FAF3E0]">
+                Event title
+              </label>
               <input
                 type="text"
                 value={title}
                 onChange={(e) => setTitle(e.target.value)}
-                placeholder="e.g., Applied GenAI & RAG Systems Workshop"
-                className="mt-1.5 w-full rounded-lg border border-slate-300 px-3.5 py-2.5 text-sm focus:border-[#2563EB] focus:outline-none"
+                placeholder="e.g., Applied GenAI & RAG Workshop"
+                className={inputClass}
               />
             </div>
 
             <div>
-              <label className="block text-sm font-medium text-[#0F172A]">Category</label>
+              <label className="block text-sm font-medium text-[#1F1A0F] dark:text-[#FAF3E0]">
+                Category
+              </label>
               <select
                 value={eventType}
                 onChange={(e) => setEventType(e.target.value as EventCategory)}
-                className="mt-1.5 w-full rounded-lg border border-slate-300 bg-white px-3.5 py-2.5 text-sm focus:border-[#2563EB] focus:outline-none"
+                className={inputClass}
               >
                 {EVENT_CATEGORIES.map((c) => (
                   <option key={c} value={c}>
@@ -239,84 +260,93 @@ export const EventFormPage: React.FC = () => {
             </div>
 
             <div>
-              <label className="block text-sm font-medium text-[#0F172A]">Venue</label>
+              <label className="block text-sm font-medium text-[#1F1A0F] dark:text-[#FAF3E0]">
+                Place
+              </label>
               <input
                 type="text"
                 value={venue}
                 onChange={(e) => setVenue(e.target.value)}
-                placeholder="e.g., SDPK Hall, Main Academic Block"
-                className="mt-1.5 w-full rounded-lg border border-slate-300 px-3.5 py-2.5 text-sm focus:border-[#2563EB] focus:outline-none"
+                placeholder="e.g., SDPK Hall, Main Block"
+                className={inputClass}
               />
             </div>
           </div>
 
           <div>
-            <label className="block text-sm font-medium text-[#0F172A]">Description</label>
+            <label className="block text-sm font-medium text-[#1F1A0F] dark:text-[#FAF3E0]">
+              Details
+            </label>
             <textarea
               rows={4}
               value={description}
               onChange={(e) => setDescription(e.target.value)}
-              placeholder="Outline prerequisites, agenda, speakers, and what students will build..."
-              className="mt-1.5 w-full rounded-lg border border-slate-300 px-3.5 py-2.5 text-sm focus:border-[#2563EB] focus:outline-none"
+              placeholder="Share what students will learn, speakers, and what to bring..."
+              className="mt-1.5 w-full rounded-xl border border-[#F0E8D0] bg-[#FFFBF0] px-4 py-3 text-[16px] text-[#1F1A0F] placeholder:text-[#6F6A5C] focus:border-[#4A3300] focus:bg-white focus:outline-none dark:border-[#3A2F1C] dark:bg-[#1B160C] dark:text-[#FAF3E0] dark:placeholder:text-[#B6A98D]"
             />
           </div>
 
           <div className="grid gap-4 sm:grid-cols-3">
             <div>
-              <label className="block text-sm font-medium text-[#0F172A]">Starts At</label>
+              <label className="block text-sm font-medium text-[#1F1A0F] dark:text-[#FAF3E0]">
+                Starts
+              </label>
               <input
                 type="datetime-local"
                 value={startAt}
                 onChange={(e) => setStartAt(e.target.value)}
-                className="mt-1.5 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:border-[#2563EB] focus:outline-none"
+                className={inputClass}
               />
             </div>
             <div>
-              <label className="block text-sm font-medium text-[#0F172A]">Ends At</label>
+              <label className="block text-sm font-medium text-[#1F1A0F] dark:text-[#FAF3E0]">
+                Ends
+              </label>
               <input
                 type="datetime-local"
                 value={endAt}
                 onChange={(e) => setEndAt(e.target.value)}
-                className="mt-1.5 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:border-[#2563EB] focus:outline-none"
+                className={inputClass}
               />
             </div>
             <div>
-              <label className="block text-sm font-medium text-[#0F172A]">
-                Registration Deadline
+              <label className="block text-sm font-medium text-[#1F1A0F] dark:text-[#FAF3E0]">
+                Register by
               </label>
               <input
                 type="datetime-local"
                 value={registrationDeadline}
                 onChange={(e) => setRegistrationDeadline(e.target.value)}
-                className="mt-1.5 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:border-[#2563EB] focus:outline-none"
+                className={inputClass}
               />
             </div>
           </div>
 
-          {/* Domains */}
           <DomainSelector
-            title="Event Focus Domains"
+            title="Event topics"
             sections={[{ domains: ORGANIZER_FOCUS_DOMAINS }]}
             selectedDomains={domains}
             onChange={setDomains}
             inputId="event-other-domain"
-            otherPlaceholder="Enter custom domain & click + (e.g., Cloud Computing, Photography)"
+            otherPlaceholder="Add another topic (e.g., Cloud, Photography)"
           />
 
-          {/* Target Departments & Semesters */}
           <div className="grid gap-6 sm:grid-cols-2">
             <div>
-              <span className="block text-sm font-medium text-[#0F172A]">
-                Target Departments (leave empty for all)
+              <span className="block text-sm font-medium text-[#1F1A0F] dark:text-[#FAF3E0]">
+                Branches (leave empty for all)
               </span>
-              <div className="mt-2 space-y-1.5">
+              <div className="mt-2.5 space-y-2">
                 {ENGINEERING_DEPARTMENTS.map((dept) => (
-                  <label key={dept} className="flex items-center gap-2 text-xs text-[#0F172A]">
+                  <label
+                    key={dept}
+                    className="flex items-center gap-2.5 text-sm text-[#1F1A0F] dark:text-[#FAF3E0]"
+                  >
                     <input
                       type="checkbox"
                       checked={targetDepartments.includes(dept)}
                       onChange={() => toggleDept(dept)}
-                      className="h-4 w-4 rounded border-slate-300 text-[#2563EB]"
+                      className="h-4 w-4 rounded border-[#F0E8D0] accent-[#FFC107]"
                     />
                     {formatDepartmentWithCode(dept)}
                   </label>
@@ -326,8 +356,8 @@ export const EventFormPage: React.FC = () => {
 
             <div className="space-y-4">
               <div>
-                <span className="block text-sm font-medium text-[#0F172A]">
-                  Target Even Semesters (S2, S4, S6, S8)
+                <span className="block text-sm font-medium text-[#1F1A0F] dark:text-[#FAF3E0]">
+                  Semesters (S2, S4, S6, S8)
                 </span>
                 <div className="mt-2 flex flex-wrap gap-2">
                   {EVEN_SEMESTERS.map((sem) => {
@@ -337,10 +367,10 @@ export const EventFormPage: React.FC = () => {
                         key={sem}
                         type="button"
                         onClick={() => toggleSem(sem)}
-                        className={`rounded-lg border px-3 py-1.5 font-mono text-xs font-semibold ${
+                        className={`min-h-[40px] rounded-full border px-4 py-1.5 text-sm font-semibold transition-colors ${
                           active
-                            ? 'border-[#2563EB] bg-[#2563EB] text-white'
-                            : 'border-slate-200 text-[#64748B]'
+                            ? 'border-[#FFC107] bg-[#FFC107] text-[#3B2A00]'
+                            : 'border-[#F0E8D0] bg-[#FFFBF0] text-[#6F6A5C] dark:border-[#3A2F1C] dark:bg-[#1B160C] dark:text-[#B6A98D]'
                         }`}
                       >
                         S{sem}
@@ -348,27 +378,28 @@ export const EventFormPage: React.FC = () => {
                     );
                   })}
                 </div>
-                <p className="mt-1 text-[11px] text-[#64748B]">
-                  Campus events call even-semester students (S2, S4, S6, S8).
-                </p>
               </div>
 
               <div>
-                <label className="block text-sm font-medium text-[#0F172A]">Eligibility Note</label>
+                <label className="block text-sm font-medium text-[#1F1A0F] dark:text-[#FAF3E0]">
+                  Who can join note
+                </label>
                 <input
                   type="text"
                   value={eligibility}
                   onChange={(e) => setEligibility(e.target.value)}
-                  className="mt-1.5 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+                  className={inputClass}
                 />
               </div>
 
               <div>
-                <label className="block text-sm font-medium text-[#0F172A]">Status</label>
+                <label className="block text-sm font-medium text-[#1F1A0F] dark:text-[#FAF3E0]">
+                  Status
+                </label>
                 <select
                   value={status}
                   onChange={(e) => setStatus(e.target.value as 'published' | 'draft')}
-                  className="mt-1.5 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm"
+                  className={inputClass}
                 >
                   <option value="published">Published</option>
                   <option value="draft">Draft</option>
@@ -379,34 +410,54 @@ export const EventFormPage: React.FC = () => {
 
           <div className="grid gap-4 sm:grid-cols-2">
             <div>
-              <label className="block text-sm font-medium text-[#0F172A]">
-                Registration Link (URL)
+              <label
+                htmlFor="event-contact-phone"
+                className="block text-sm font-medium text-[#1F1A0F] dark:text-[#FAF3E0]"
+              >
+                Contact mobile number *
+              </label>
+              <div className="relative mt-1.5">
+                <Phone className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-[#6F6A5C]" />
+                <input
+                  id="event-contact-phone"
+                  type="tel"
+                  required
+                  value={contactPhone}
+                  onChange={(e) => setContactPhone(e.target.value)}
+                  placeholder="+91 98765 43210"
+                  className="min-h-[46px] w-full rounded-xl border border-[#F0E8D0] bg-[#FFFBF0] py-2.5 pl-10 pr-4 text-[16px] text-[#1F1A0F] placeholder:text-[#6F6A5C] focus:border-[#4A3300] focus:bg-white focus:outline-none dark:border-[#3A2F1C] dark:bg-[#1B160C] dark:text-[#FAF3E0] dark:placeholder:text-[#B6A98D]"
+                />
+              </div>
+              <p className="mt-1 text-xs text-[#6F6A5C] dark:text-[#B6A98D]">
+                Required for student questions.
+              </p>
+            </div>
+
+            <div>
+              <label className="block text-sm font-medium text-[#1F1A0F] dark:text-[#FAF3E0]">
+                Register link (URL)
               </label>
               <input
                 type="text"
                 inputMode="url"
                 value={externalRegistrationUrl}
                 onChange={(e) => setExternalRegistrationUrl(e.target.value)}
-                placeholder="https://forms.gle/... or campusconnect.edu/events/..."
-                className="mt-1.5 w-full rounded-lg border border-slate-300 px-3.5 py-2 text-sm"
+                placeholder="https://forms.gle/..."
+                className={inputClass}
               />
-              <p className="mt-1 text-[11px] text-[#64748B]">
-                Students open this link to register; clicks are counted automatically.
+              <p className="mt-1 text-xs text-[#6F6A5C] dark:text-[#B6A98D]">
+                We count how many students tap Register.
               </p>
             </div>
 
-            <div>
-              <label className="block text-sm font-medium text-[#0F172A]">
-                Event Banner Upload (JPG, PNG, WebP)
+            <div className="sm:col-span-2">
+              <label className="block text-sm font-medium text-[#1F1A0F] dark:text-[#FAF3E0]">
+                Banner image (JPG, PNG, WebP)
               </label>
               <div className="mt-1.5 flex items-center gap-2">
-                <label className="flex flex-1 cursor-pointer items-center justify-center gap-2 rounded-lg border border-dashed border-slate-300 bg-[#F8FAFC] px-4 py-2 text-xs font-medium text-[#172554] hover:border-[#2563EB]">
-                  <Upload className="h-4 w-4 text-[#2563EB]" />
-                  {uploading
-                    ? 'Optimizing & uploading...'
-                    : bannerUrl
-                    ? 'Change Banner Image'
-                    : 'Upload Banner Image'}
+                <label className="flex min-h-[48px] flex-1 cursor-pointer items-center justify-center gap-2 rounded-xl border border-dashed border-[#4A3300]/50 bg-[#FFFBF0] px-4 py-2.5 text-sm font-medium text-[#4A3300] hover:bg-[#FFF3C4]/40 dark:bg-[#1B160C] dark:text-[#FFC107]">
+                  <Upload className="h-4 w-4" />
+                  {uploading ? 'Uploading...' : bannerUrl ? 'Change banner' : 'Upload banner'}
                   <input
                     type="file"
                     accept="image/jpeg,image/png,image/webp,image/gif"
@@ -423,55 +474,57 @@ export const EventFormPage: React.FC = () => {
                       setBannerPreviewError(false);
                       setUploadSuccessMsg(null);
                     }}
-                    className="inline-flex items-center gap-1 rounded-lg border border-red-200 px-3 py-2 text-xs font-semibold text-[#DC2626] hover:bg-red-50"
+                    className="inline-flex min-h-[48px] items-center gap-1 rounded-xl border border-[#EA0038]/30 px-3.5 text-sm font-medium text-[#EA0038] hover:bg-[#EA0038]/10"
                   >
-                    <Trash2 className="h-3.5 w-3.5" />
+                    <Trash2 className="h-4 w-4" />
                     Remove
                   </button>
                 )}
               </div>
               {uploadSuccessMsg && (
-                <p className="mt-1.5 text-xs font-medium text-[#16A34A]">{uploadSuccessMsg}</p>
+                <p className="mt-1.5 text-sm font-medium text-[#4A3300] dark:text-[#FFC107]">
+                  {uploadSuccessMsg}
+                </p>
               )}
               {bannerUrl && !bannerPreviewError && (
-                <div className="mt-2.5 overflow-hidden rounded-lg border border-slate-200 bg-slate-50">
+                <div className="mt-2.5 overflow-hidden rounded-xl border border-[#F0E8D0] bg-[#FFFBF0] dark:border-[#3A2F1C]">
                   <img
                     src={bannerUrl}
                     alt="Event banner preview"
                     referrerPolicy="no-referrer"
                     onError={() => setBannerPreviewError(true)}
-                    className="h-36 w-full object-cover"
+                    className="h-40 w-full object-cover"
                   />
                 </div>
               )}
               {bannerUrl && bannerPreviewError && (
-                <p className="mt-2 text-xs text-amber-700">
-                  Banner attached, but preview could not be rendered in browser. Try uploading a JPG or PNG image.
+                <p className="mt-2 text-sm text-[#8A5300] dark:text-[#F5A623]">
+                  Banner added, but preview could not load. Try a JPG or PNG image.
                 </p>
               )}
             </div>
           </div>
 
-          <div className="flex items-center justify-end gap-3 border-t border-slate-100 pt-5">
+          <div className="flex items-center justify-end gap-3 border-t border-[#F0E8D0] pt-5 dark:border-[#3A2F1C]">
             <button
               type="button"
               onClick={() => navigate('/organizer')}
-              className="rounded-lg border border-slate-200 px-4 py-2.5 text-sm font-medium text-[#0F172A]"
+              className="min-h-[46px] rounded-full border border-[#F0E8D0] px-5 py-2 text-[15px] font-medium text-[#1F1A0F] hover:bg-[#FFFBF0] dark:border-[#3A2F1C] dark:text-[#FAF3E0]"
             >
               Cancel
             </button>
             <button
               type="submit"
               disabled={saving || uploading}
-              className="rounded-lg bg-[#2563EB] px-6 py-2.5 text-sm font-semibold text-white hover:bg-blue-700 disabled:opacity-60"
+              className="min-h-[46px] rounded-full bg-[#FFC107] px-6 py-2 text-[15px] font-semibold text-[#3B2A00] hover:bg-[#E59F00] disabled:opacity-60"
             >
               {uploading
-                ? 'Uploading Banner...'
+                ? 'Uploading...'
                 : saving
                 ? 'Saving...'
                 : existing
-                ? 'Update Event'
-                : 'Publish Event'}
+                ? 'Save changes'
+                : 'Post event'}
             </button>
           </div>
         </form>

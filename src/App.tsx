@@ -25,6 +25,7 @@ import { OnboardingPage } from './pages/OnboardingPage';
 import { OrganizerDashboardPage } from './pages/OrganizerDashboardPage';
 import { ProfilePage } from './pages/ProfilePage';
 import { RegisterPage } from './pages/RegisterPage';
+import { ResetPasswordPage } from './pages/ResetPasswordPage';
 import { SettingsPage } from './pages/SettingsPage';
 import { TravelBuddyPage } from './pages/TravelBuddyPage';
 import { ShieldAlert } from 'lucide-react';
@@ -78,15 +79,15 @@ const RequireOrganizer: React.FC<{ children: React.ReactNode }> = ({ children })
   if (!isOrganizer) {
     return (
       <EmptyState
-        icon={<ShieldAlert className="h-5 w-5 text-[#DC2626]" />}
-        title="Organizer Authorization Required"
-        description="Only approved campus event organizers and administrators can access this console. Contact an administrator to upgrade your account."
+        icon={<ShieldAlert className="h-6 w-6 text-[#EA0038]" />}
+        title="Organizer access needed"
+        description="Only approved campus organizers and admins can open this page."
         action={
           <Link
             to="/dashboard"
-            className="rounded-lg bg-[#2563EB] px-4 py-2 text-xs font-semibold text-white"
+            className="inline-flex min-h-[42px] items-center rounded-full bg-[#FFC107] px-5 py-2 text-sm font-semibold text-[#3B2A00]"
           >
-            Return to Student Dashboard
+            Back to Home
           </Link>
         }
       />
@@ -117,6 +118,7 @@ export default function App() {
         <Routes>
           <Route path="/" element={<LandingPage />} />
           <Route path="/login" element={<LoginPage />} />
+          <Route path="/reset-password" element={<ResetPasswordPage />} />
           <Route path="/register" element={<RegisterPage />} />
           <Route
             path="/onboarding"

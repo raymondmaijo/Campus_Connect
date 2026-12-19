@@ -573,10 +573,10 @@ export const SEMESTERS: number[] = [1, 2, 3, 4, 5, 6, 7, 8];
 export const EVEN_SEMESTERS: number[] = [2, 4, 6, 8];
 
 export const NOTICE_CATEGORIES: { value: NoticeCategory; label: string }[] = [
-  { value: 'official', label: 'Official College Announcement' },
-  { value: 'department', label: 'Department Announcement' },
-  { value: 'club', label: 'Club Announcement' },
-  { value: 'urgent', label: 'Urgent Notice' },
+  { value: 'official', label: 'Official' },
+  { value: 'department', label: 'Department' },
+  { value: 'club', label: 'Club' },
+  { value: 'urgent', label: 'Urgent' },
 ];
 
 export const LOST_FOUND_CATEGORIES: LostFoundCategory[] = [
@@ -628,9 +628,9 @@ export const TRAVEL_GENDER_OPTIONS: Array<{
   label: string;
   shortLabel: string;
 }> = [
-  { value: 'any', label: 'Open to All Campusers (Any Gender)', shortLabel: 'Open to All' },
-  { value: 'female_only', label: 'Female Companions Only', shortLabel: 'Female Only' },
-  { value: 'male_only', label: 'Male Companions Only', shortLabel: 'Male Only' },
+  { value: 'any', label: 'Anyone can join', shortLabel: 'Anyone' },
+  { value: 'female_only', label: 'Women only', shortLabel: 'Women only' },
+  { value: 'male_only', label: 'Men only', shortLabel: 'Men only' },
 ];
 
 export function getTravelGenderLabel(

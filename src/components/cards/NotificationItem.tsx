@@ -35,53 +35,52 @@ export const NotificationItem: React.FC<NotificationItemProps> = ({
 
   return (
     <div
-      className={`flex items-start justify-between gap-4 rounded-xl border p-4 transition-colors ${
+      role="button"
+      tabIndex={0}
+      onClick={handleOpen}
+      onKeyDown={(e) => {
+        if (e.key === 'Enter' || e.key === ' ') {
+          e.preventDefault();
+          handleOpen();
+        }
+      }}
+      className={`flex cursor-pointer items-start gap-3.5 px-4 py-3.5 transition-colors ${
         notification.isRead
-          ? 'border-slate-200 bg-white'
-          : 'border-[#2563EB]/30 bg-[#2563EB]/[0.03]'
+          ? 'bg-white hover:bg-[#FFFBF0]/70 dark:bg-[#261F12] dark:hover:bg-[#3A2F1C]/60'
+          : 'bg-[#FFF3C4]/40 hover:bg-[#FFF3C4]/60 dark:bg-[#FFC107]/15 dark:hover:bg-[#FFC107]/25'
       }`}
     >
-      <div className="flex items-start gap-3.5 min-w-0">
-        <div
-          className={`mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-lg ${
-            notification.isRead ? 'bg-slate-100 text-slate-500' : 'bg-[#2563EB]/10 text-[#2563EB]'
-          }`}
-        >
-          <Icon className="h-4 w-4" />
-        </div>
-        <div className="min-w-0">
-          <div className="flex items-center gap-2">
-            <h4 className="font-display text-sm font-semibold text-[#0F172A]">
-              {notification.title}
-            </h4>
-            {!notification.isRead && (
-              <span className="text-[11px] font-semibold text-[#2563EB]">Unread</span>
-            )}
-          </div>
-          <p className="mt-1 text-sm text-[#64748B]">{notification.body}</p>
-          <p className="mt-1.5 font-mono text-[11px] text-[#64748B] tabular-nums">
-            {formatDateTime(notification.createdAt)}
-          </p>
-        </div>
+      <div
+        className={`flex h-12 w-12 shrink-0 items-center justify-center rounded-full ${
+          notification.isRead
+            ? 'bg-[#FFFBF0] text-[#6F6A5C] dark:bg-[#3A2F1C] dark:text-[#B6A98D]'
+            : 'bg-[#FFC107] text-[#3B2A00] dark:bg-[#FFC107] dark:text-[#3B2A00]'
+        }`}
+      >
+        <Icon className="h-5 w-5" />
       </div>
 
-      <div className="flex shrink-0 items-center gap-2">
-        {!notification.isRead && (
-          <button
-            type="button"
-            onClick={() => onMarkRead(notification.id)}
-            className="rounded-lg border border-slate-200 px-3 py-1.5 text-xs font-medium text-[#64748B] hover:bg-slate-50 hover:text-[#0F172A]"
-          >
-            Mark Read
-          </button>
-        )}
-        <button
-          type="button"
-          onClick={handleOpen}
-          className="rounded-lg bg-[#172554] px-3 py-1.5 text-xs font-medium text-white hover:bg-blue-900"
-        >
-          Open
-        </button>
+      <div className="min-w-0 flex-1">
+        <div className="flex items-start justify-between gap-2">
+          <h4 className="line-clamp-2 text-[16px] font-semibold leading-snug text-[#1F1A0F] dark:text-[#FAF3E0]">
+            {notification.title}
+          </h4>
+          <span className="shrink-0 whitespace-nowrap text-xs text-[#6F6A5C] tabular-nums dark:text-[#B6A98D]">
+            {formatDateTime(notification.createdAt)}
+          </span>
+        </div>
+
+        <div className="mt-0.5 flex items-center justify-between gap-3">
+          <p className="line-clamp-2 text-[14px] text-[#6F6A5C] dark:text-[#B6A98D]">
+            {notification.body}
+          </p>
+          {!notification.isRead && (
+            <span
+              aria-label="Unread"
+              className="h-2.5 w-2.5 shrink-0 rounded-full bg-[#FFC107]"
+            />
+          )}
+        </div>
       </div>
     </div>
   );

@@ -35,63 +35,61 @@ export const OrganizerDashboardPage: React.FC = () => {
   const selectedLinkUrl = getSafeExternalUrl(selectedEvent?.externalRegistrationUrl);
 
   return (
-    <div className="space-y-6">
+    <div className="mx-auto max-w-6xl space-y-6 px-4 py-5 sm:px-6">
       <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
         <div>
-          <p className="text-xs font-semibold text-[#2563EB]">Role-Verified Organizer Console</p>
-          <h1 className="mt-1 font-display text-2xl font-bold text-[#172554]">
+          <p className="text-sm font-medium text-[#4A3300] dark:text-[#FFC107]">Organizer tools</p>
+          <h1 className="mt-0.5 text-2xl font-bold text-[#4A3300] dark:text-[#FAF3E0]">
             Organizer Dashboard
           </h1>
-          <p className="mt-1 text-sm text-[#64748B]">
-            Create campus events, publish official notices, and track registration link clicks.
+          <p className="mt-1 text-[15px] text-[#6F6A5C] dark:text-[#B6A98D]">
+            Create events, post notices, and see how many students tapped Register.
           </p>
         </div>
 
         <div className="flex flex-wrap gap-2.5">
           <Link
             to="/notices"
-            className="inline-flex items-center gap-2 rounded-lg border border-slate-200 bg-white px-4 py-2 text-xs font-semibold text-[#172554] hover:bg-slate-50"
+            className="inline-flex min-h-[44px] items-center gap-2 rounded-full border border-[#F0E8D0] bg-white px-4 py-2 text-sm font-medium text-[#1F1A0F] hover:bg-[#FFFBF0] dark:border-[#3A2F1C] dark:bg-[#261F12] dark:text-[#FAF3E0]"
           >
-            <Megaphone className="h-4 w-4 text-[#2563EB]" />
-            Manage Notices ({notices.length})
+            <Megaphone className="h-4 w-4 text-[#4A3300]" />
+            Notices ({notices.length})
           </Link>
           <Link
             to="/organizer/events/new"
-            className="inline-flex items-center gap-2 rounded-lg bg-[#2563EB] px-4 py-2 text-xs font-semibold text-white hover:bg-blue-700"
+            className="inline-flex min-h-[44px] items-center gap-2 rounded-full bg-[#FFC107] px-5 py-2 text-sm font-semibold text-[#3B2A00] hover:bg-[#E59F00]"
           >
             <CalendarPlus className="h-4 w-4" />
-            Create Event
+            Create event
           </Link>
         </div>
       </div>
 
-      {/* Metrics Strip */}
       <div className="grid gap-4 sm:grid-cols-3">
-        <div className="rounded-xl border border-slate-200 bg-white p-5">
-          <p className="text-xs font-medium text-[#64748B]">Published Events</p>
-          <p className="mt-1 font-mono text-2xl font-bold text-[#172554] tabular-nums">
+        <div className="rounded-2xl border border-[#F0E8D0] bg-white p-5 dark:border-[#3A2F1C] dark:bg-[#261F12]">
+          <p className="text-sm text-[#6F6A5C] dark:text-[#B6A98D]">Published events</p>
+          <p className="mt-1 text-3xl font-bold text-[#4A3300] tabular-nums dark:text-[#FAF3E0]">
             {publishedCount}
           </p>
         </div>
-        <div className="rounded-xl border border-slate-200 bg-white p-5">
-          <p className="text-xs font-medium text-[#64748B]">Registration Link Clicks</p>
-          <p className="mt-1 font-mono text-2xl font-bold text-[#172554] tabular-nums">
+        <div className="rounded-2xl border border-[#F0E8D0] bg-white p-5 dark:border-[#3A2F1C] dark:bg-[#261F12]">
+          <p className="text-sm text-[#6F6A5C] dark:text-[#B6A98D]">Tapped Register</p>
+          <p className="mt-1 text-3xl font-bold text-[#4A3300] tabular-nums dark:text-[#FAF3E0]">
             {totalClicks}
           </p>
         </div>
-        <div className="rounded-xl border border-slate-200 bg-white p-5">
-          <p className="text-xs font-medium text-[#64748B]">Campus Notices</p>
-          <p className="mt-1 font-mono text-2xl font-bold text-[#172554] tabular-nums">
+        <div className="rounded-2xl border border-[#F0E8D0] bg-white p-5 dark:border-[#3A2F1C] dark:bg-[#261F12]">
+          <p className="text-sm text-[#6F6A5C] dark:text-[#B6A98D]">Campus notices</p>
+          <p className="mt-1 text-3xl font-bold text-[#4A3300] tabular-nums dark:text-[#FAF3E0]">
             {notices.length}
           </p>
         </div>
       </div>
 
-      {/* Event Management Table */}
-      <div className="overflow-hidden rounded-xl border border-slate-200 bg-white">
-        <div className="border-b border-slate-200 px-5 py-4">
-          <h2 className="font-display text-base font-semibold text-[#172554]">
-            Managed Campus Events
+      <div className="overflow-hidden rounded-2xl border border-[#F0E8D0] bg-white dark:border-[#3A2F1C] dark:bg-[#261F12]">
+        <div className="border-b border-[#F0E8D0] px-5 py-4 dark:border-[#3A2F1C]">
+          <h2 className="text-[16px] font-semibold text-[#4A3300] dark:text-[#FAF3E0]">
+            Your events
           </h2>
         </div>
 
@@ -99,23 +97,23 @@ export const OrganizerDashboardPage: React.FC = () => {
           <div className="p-6">
             <EmptyState
               icon={<CalendarPlus className="h-5 w-5" />}
-              title="No events created yet"
-              description="Publish your first workshop, hackathon, or technical seminar."
+              title="No events yet"
+              description="Post your first workshop, hackathon, or seminar."
             />
           </div>
         ) : (
           <div className="overflow-x-auto">
-            <table className="w-full text-left text-sm">
-              <thead className="border-b border-slate-200 bg-[#F8FAFC] text-xs font-semibold text-[#64748B]">
+            <table className="w-full text-left text-[15px]">
+              <thead className="border-b border-[#F0E8D0] bg-[#FFFBF0] text-sm font-medium text-[#6F6A5C] dark:border-[#3A2F1C] dark:bg-[#1B160C] dark:text-[#B6A98D]">
                 <tr>
                   <th className="px-5 py-3">Event</th>
-                  <th className="px-4 py-3">Schedule</th>
+                  <th className="px-4 py-3">When</th>
                   <th className="px-4 py-3">Status</th>
-                  <th className="px-4 py-3 text-right">Link Clicks</th>
+                  <th className="px-4 py-3 text-right">Tapped Register</th>
                   <th className="px-5 py-3 text-right">Actions</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-slate-100">
+              <tbody className="divide-y divide-[#F0E8D0] dark:divide-[#3A2F1C]">
                 {events.map((evt) => {
                   const canManage =
                     (mode === 'demo' || !evt.isDemo) &&
@@ -123,49 +121,50 @@ export const OrganizerDashboardPage: React.FC = () => {
                   return (
                     <tr
                       key={evt.id}
-                      className={`transition-colors hover:bg-slate-50 ${
-                        selectedEvent?.id === evt.id ? 'bg-blue-50/40' : ''
+                      className={`transition-colors hover:bg-[#FFFBF0]/70 dark:hover:bg-[#3A2F1C]/50 ${
+                        selectedEvent?.id === evt.id ? 'bg-[#FFF3C4]/40 dark:bg-[#FFC107]/15' : ''
                       }`}
                     >
                       <td className="px-5 py-3.5">
                         <button
                           type="button"
                           onClick={() => setSelectedEventId(evt.id)}
-                          className="text-left font-semibold text-[#0F172A] hover:text-[#2563EB]"
+                          className="text-left font-semibold text-[#1F1A0F] hover:text-[#4A3300] dark:text-[#FAF3E0] dark:hover:text-[#FFC107]"
                         >
                           {evt.title}
                         </button>
-                        <p className="text-xs text-[#64748B]">
-                          {evt.eventType} <span aria-hidden="true">·</span> {evt.venue}
+                        <p className="text-sm text-[#6F6A5C] dark:text-[#B6A98D]">
+                          {evt.eventType} · {evt.venue}
+                          {evt.isDemo && ' · Sample'}
                         </p>
                       </td>
-                      <td className="px-4 py-3.5 text-xs text-[#64748B] tabular-nums whitespace-nowrap">
+                      <td className="whitespace-nowrap px-4 py-3.5 text-sm text-[#6F6A5C] tabular-nums dark:text-[#B6A98D]">
                         {formatDateTime(evt.startAt)}
                       </td>
-                      <td className="px-4 py-3.5 text-xs font-semibold capitalize whitespace-nowrap">
+                      <td className="whitespace-nowrap px-4 py-3.5 text-sm font-medium capitalize">
                         <span
                           className={
                             evt.status === 'published'
-                              ? 'text-[#16A34A]'
+                              ? 'text-[#4A3300] dark:text-[#FFC107]'
                               : evt.status === 'cancelled'
-                              ? 'text-[#DC2626]'
-                              : 'text-[#64748B]'
+                              ? 'text-[#EA0038]'
+                              : 'text-[#6F6A5C] dark:text-[#B6A98D]'
                           }
                         >
                           {evt.status}
                         </span>
                       </td>
-                      <td className="px-4 py-3.5 text-right font-mono text-xs font-semibold text-[#0F172A] tabular-nums">
+                      <td className="px-4 py-3.5 text-right text-sm font-semibold text-[#1F1A0F] tabular-nums dark:text-[#FAF3E0]">
                         {evt.registrationLinkClicks}
                       </td>
-                      <td className="px-5 py-3.5 text-right whitespace-nowrap">
+                      <td className="whitespace-nowrap px-5 py-3.5 text-right">
                         {canManage ? (
                           <div className="inline-flex items-center gap-2">
                             <Link
                               to={`/organizer/events/${evt.id}/edit`}
-                              className="rounded-md border border-slate-200 px-2.5 py-1 text-xs font-medium text-[#172554] hover:bg-slate-100"
+                              className="inline-flex min-h-[36px] items-center gap-1 rounded-full border border-[#F0E8D0] bg-white px-3 py-1 text-xs font-medium text-[#1F1A0F] hover:bg-[#FFFBF0] dark:border-[#3A2F1C] dark:bg-[#1B160C] dark:text-[#FAF3E0]"
                             >
-                              <Edit3 className="inline h-3.5 w-3.5 mr-1" />
+                              <Edit3 className="h-3.5 w-3.5" />
                               Edit
                             </Link>
                             {evt.status === 'published' ? (
@@ -177,7 +176,7 @@ export const OrganizerDashboardPage: React.FC = () => {
                                   await updateEvent(evt.id, { status: 'cancelled' });
                                   setBusyEventId(null);
                                 }}
-                                className="rounded-md border border-amber-200 px-2.5 py-1 text-xs font-medium text-amber-800 hover:bg-amber-50 disabled:opacity-60"
+                                className="min-h-[36px] rounded-full border border-[#F5A623]/40 px-3 py-1 text-xs font-medium text-[#8A5300] hover:bg-[#F5A623]/10 disabled:opacity-60 dark:text-[#F5A623]"
                               >
                                 Cancel
                               </button>
@@ -190,7 +189,7 @@ export const OrganizerDashboardPage: React.FC = () => {
                                   await updateEvent(evt.id, { status: 'published' });
                                   setBusyEventId(null);
                                 }}
-                                className="rounded-md border border-green-200 px-2.5 py-1 text-xs font-medium text-[#16A34A] hover:bg-green-50 disabled:opacity-60"
+                                className="min-h-[36px] rounded-full border border-[#FFC107]/50 px-3 py-1 text-xs font-medium text-[#4A3300] hover:bg-[#FFF3C4]/50 disabled:opacity-60 dark:text-[#FFC107]"
                               >
                                 Publish
                               </button>
@@ -200,13 +199,15 @@ export const OrganizerDashboardPage: React.FC = () => {
                               disabled={busyEventId === evt.id}
                               onClick={() => setDeleteId(evt.id)}
                               aria-label={`Delete ${evt.title}`}
-                              className="rounded-md border border-slate-200 p-1.5 text-slate-400 hover:border-red-200 hover:text-[#DC2626] disabled:opacity-60"
+                              className="flex h-9 w-9 items-center justify-center rounded-full border border-[#F0E8D0] text-[#6F6A5C] hover:border-[#EA0038]/40 hover:text-[#EA0038] disabled:opacity-60 dark:border-[#3A2F1C]"
                             >
-                              <Trash2 className="h-3.5 w-3.5" />
+                              <Trash2 className="h-4 w-4" />
                             </button>
                           </div>
                         ) : (
-                          <span className="text-xs text-[#64748B]">By {evt.organizerName}</span>
+                          <span className="text-xs text-[#6F6A5C] dark:text-[#B6A98D]">
+                            By {evt.organizerName}
+                          </span>
                         )}
                       </td>
                     </tr>
@@ -218,38 +219,36 @@ export const OrganizerDashboardPage: React.FC = () => {
         )}
       </div>
 
-      {/* Registration Link Analytics */}
       {selectedEvent && (
-        <div className="rounded-xl border border-slate-200 bg-white p-5">
-          <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 pb-3">
+        <div className="rounded-2xl border border-[#F0E8D0] bg-white p-5 dark:border-[#3A2F1C] dark:bg-[#261F12]">
+          <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#F0E8D0] pb-3 dark:border-[#3A2F1C]">
             <div className="flex items-center gap-2">
-              <MousePointerClick className="h-4 w-4 text-[#2563EB]" />
-              <h2 className="font-display text-base font-semibold text-[#172554]">
-                Registration Link Activity: {selectedEvent.title}
+              <MousePointerClick className="h-5 w-5 text-[#4A3300]" />
+              <h2 className="text-[16px] font-semibold text-[#4A3300] dark:text-[#FAF3E0]">
+                Register link: {selectedEvent.title}
               </h2>
             </div>
-            <span className="font-mono text-xs font-semibold text-[#172554] tabular-nums">
-              {selectedEvent.registrationLinkClicks}{' '}
-              {selectedEvent.registrationLinkClicks === 1 ? 'click' : 'clicks'}
+            <span className="text-sm font-semibold text-[#4A3300] tabular-nums dark:text-[#FFC107]">
+              {selectedEvent.registrationLinkClicks} tapped Register
             </span>
           </div>
 
           <div className="mt-4 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
             <div className="min-w-0">
-              <p className="text-xs font-medium text-[#64748B]">Active Registration Link</p>
+              <p className="text-xs text-[#6F6A5C] dark:text-[#B6A98D]">Link</p>
               {selectedLinkUrl ? (
                 <a
                   href={selectedLinkUrl}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="mt-1 inline-flex items-center gap-1.5 text-sm font-medium text-[#2563EB] hover:underline break-all"
+                  className="mt-1 inline-flex items-center gap-1.5 break-all text-[15px] font-medium text-[#4A3300] hover:underline"
                 >
                   {selectedLinkUrl}
-                  <ExternalLink className="h-3.5 w-3.5 shrink-0" />
+                  <ExternalLink className="h-4 w-4 shrink-0" />
                 </a>
               ) : (
-                <p className="mt-1 text-sm text-[#64748B]">
-                  No registration link configured yet. Edit the event to attach a registration URL.
+                <p className="mt-1 text-[15px] text-[#6F6A5C] dark:text-[#B6A98D]">
+                  No link added yet. Edit the event to add one.
                 </p>
               )}
             </div>
@@ -258,10 +257,10 @@ export const OrganizerDashboardPage: React.FC = () => {
               (selectedEvent.organizerId === currentUser?.id || currentUser?.role === 'admin') && (
                 <Link
                   to={`/organizer/events/${selectedEvent.id}/edit`}
-                  className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 px-3.5 py-2 text-xs font-semibold text-[#172554] hover:bg-slate-50 shrink-0"
+                  className="inline-flex min-h-[42px] shrink-0 items-center gap-1.5 rounded-full border border-[#F0E8D0] bg-white px-4 py-2 text-sm font-medium text-[#1F1A0F] hover:bg-[#FFFBF0] dark:border-[#3A2F1C] dark:bg-[#1B160C] dark:text-[#FAF3E0]"
                 >
-                  <Edit3 className="h-3.5 w-3.5" />
-                  Update Event Link
+                  <Edit3 className="h-4 w-4 text-[#4A3300]" />
+                  Update link
                 </Link>
               )}
           </div>
@@ -270,9 +269,9 @@ export const OrganizerDashboardPage: React.FC = () => {
 
       <ConfirmDialog
         open={Boolean(deleteId)}
-        title="Delete this event permanently?"
-        description="All associated event bookmarks and event records will be removed."
-        confirmLabel="Delete Event"
+        title="Delete this event?"
+        description="Saved entries and records for this event will be removed."
+        confirmLabel="Delete"
         danger
         onCancel={() => setDeleteId(null)}
         onConfirm={async () => {

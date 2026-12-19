@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { CheckCircle2, MapPin, SearchCheck } from 'lucide-react';
+import { CheckCircle2, MapPin, PackageSearch } from 'lucide-react';
 import { LostFoundReport } from '../../types/campus';
 import { formatDateTime } from '../../utils/recommendations';
 
@@ -8,6 +8,7 @@ interface LostFoundCardProps {
   matchCount?: number;
   currentUserId?: string;
   foundConfirmationCount?: number;
+  selected?: boolean;
   onSelect: (report: LostFoundReport) => void;
   onFoundIt?: (report: LostFoundReport) => void;
 }
@@ -17,6 +18,7 @@ export const LostFoundCard: React.FC<LostFoundCardProps> = ({
   matchCount = 0,
   currentUserId,
   foundConfirmationCount = 0,
+  selected = false,
   onSelect,
   onFoundIt,
 }) => {
@@ -29,89 +31,103 @@ export const LostFoundCard: React.FC<LostFoundCardProps> = ({
   const isOwner = Boolean(currentUserId) && report.reporterId === currentUserId;
 
   return (
-    <article className="flex flex-col overflow-hidden rounded-xl border border-slate-200 bg-white transition-colors hover:border-slate-300">
-      {report.imageUrl && !imgError && (
-        <div className="h-36 w-full overflow-hidden border-b border-slate-100 bg-slate-100">
-          <img
-            src={report.imageUrl}
-            alt={report.itemName}
-            referrerPolicy="no-referrer"
-            onError={() => setImgError(true)}
-            className="h-full w-full object-cover"
-          />
+    <article
+      onClick={() => onSelect(report)}
+      className={`flex cursor-pointer items-start gap-3.5 px-4 py-3.5 transition-colors ${
+        selected
+          ? 'bg-[#FFF3C4] dark:bg-[#3A2F1C]'
+          : 'bg-white hover:bg-[#FFFBF0]/70 dark:bg-[#261F12] dark:hover:bg-[#3A2F1C]/60'
+      }`}
+    >
+      {/* Square photo thumbnail on the left */}
+      {report.imageUrl && !imgError ? (
+        <img
+          src={report.imageUrl}
+          alt={report.itemName}
+          referrerPolicy="no-referrer"
+          onError={() => setImgError(true)}
+          className="h-16 w-16 shrink-0 rounded-xl object-cover bg-[#FFFBF0]"
+        />
+      ) : (
+        <div
+          className={`flex h-16 w-16 shrink-0 items-center justify-center rounded-xl ${
+            report.reportType === 'lost'
+              ? 'bg-[#EA0038]/10 text-[#EA0038]'
+              : 'bg-[#FFF3C4] text-[#4A3300] dark:bg-[#FFC107]/25 dark:text-[#FFC107]'
+          }`}
+        >
+          <PackageSearch className="h-6 w-6" />
         </div>
       )}
 
-      <div className="flex flex-1 flex-col p-5">
-        <div className="flex items-center justify-between gap-2 text-xs">
-          <span
-            className={`font-semibold ${
-              report.reportType === 'lost' ? 'text-[#DC2626]' : 'text-[#16A34A]'
-            }`}
-          >
-            {report.reportType === 'lost' ? 'Lost Item' : 'Found Item'}
-          </span>
-          <span className="text-[#64748B]">
-            {report.category}
-            {report.status !== 'active' && ` · ${report.status}`}
+      <div className="min-w-0 flex-1">
+        <div className="flex items-start justify-between gap-2">
+          <h3 className="line-clamp-2 text-[16px] font-semibold leading-snug text-[#1F1A0F] dark:text-[#FAF3E0]">
+            {report.itemName}
+          </h3>
+          <span className="shrink-0 whitespace-nowrap text-xs text-[#6F6A5C] tabular-nums dark:text-[#B6A98D]">
+            {formatDateTime(report.incidentAt)}
           </span>
         </div>
 
-        <h3 className="mt-1.5 font-display text-base font-semibold text-[#0F172A]">
-          {report.itemName}
-        </h3>
-        <p className="mt-1.5 line-clamp-2 text-sm text-[#64748B]">{report.description}</p>
+        <p className="mt-0.5 flex items-center gap-1 truncate text-[14px] text-[#6F6A5C] dark:text-[#B6A98D]">
+          <MapPin className="h-3.5 w-3.5 shrink-0 text-[#4A3300]" />
+          <span className="truncate">{report.location}</span>
+        </p>
 
-        {foundConfirmationCount > 0 && report.reportType === 'lost' && (
-          <p className="mt-2.5 inline-flex items-center gap-1.5 text-xs font-semibold text-[#16A34A]">
-            <CheckCircle2 className="h-3.5 w-3.5 shrink-0" />
-            {isOwner
-              ? `${foundConfirmationCount} finder confirmation${foundConfirmationCount > 1 ? 's' : ''} — view contact & note`
-              : 'You confirmed finding this item'}
-          </p>
-        )}
-
-        {matchCount > 0 && report.status === 'active' && (
-          <p className="mt-2 inline-flex items-center gap-1.5 text-xs font-medium text-[#2563EB]">
-            <SearchCheck className="h-3.5 w-3.5 shrink-0 text-[#06B6D4]" />
-            {matchCount} potential {report.reportType === 'lost' ? 'found' : 'lost'} match
-            {matchCount > 1 ? 'es' : ''} detected
-          </p>
-        )}
-
-        <div className="mt-4 space-y-1 border-t border-slate-100 pt-3 text-xs text-[#64748B]">
-          <div className="flex items-center gap-1.5">
-            <MapPin className="h-3.5 w-3.5 shrink-0 text-slate-400" />
-            <span className="truncate">{report.location}</span>
-          </div>
-          <p className="tabular-nums">
-            Reported {formatDateTime(report.incidentAt)} <span aria-hidden="true">·</span> By{' '}
-            {report.reporterName}{' '}
-            <span aria-hidden="true">·</span>{' '}
-            <span className={report.isDemo ? 'text-amber-700' : 'text-[#16A34A]'}>
-              {report.isDemo ? 'Sample Report' : 'User Report'}
+        <div className="mt-2 flex flex-wrap items-center justify-between gap-2">
+          <div className="flex flex-wrap items-center gap-1.5">
+            <span
+              className={`rounded-full px-2.5 py-0.5 text-xs font-semibold ${
+                report.reportType === 'lost'
+                  ? 'bg-[#EA0038]/10 text-[#EA0038]'
+                  : 'bg-[#E6F7ED] text-[#137333] dark:bg-[#14532D]/60 dark:text-[#86EFAC]'
+              }`}
+            >
+              {report.reportType === 'lost' ? 'Lost' : 'Found'}
             </span>
-          </p>
-        </div>
+            {report.isDemo && (
+              <span className="rounded-full bg-[#FFFBF0] px-2 py-0.5 text-[11px] font-medium text-[#6F6A5C] dark:bg-[#3A2F1C] dark:text-[#B6A98D]">
+                Sample
+              </span>
+            )}
+            {isOwner && matchCount > 0 && report.status === 'active' && (
+              <span className="text-xs font-medium text-[#4A3300] dark:text-[#FFC107]">
+                {matchCount} possible {matchCount === 1 ? 'match' : 'matches'}
+              </span>
+            )}
+            {foundConfirmationCount > 0 && report.reportType === 'lost' && (
+              <span className="inline-flex items-center gap-1 text-xs font-semibold text-[#4A3300] dark:text-[#FFC107]">
+                <CheckCircle2 className="h-3.5 w-3.5" />
+                {isOwner ? `${foundConfirmationCount} found` : 'Sent'}
+              </span>
+            )}
+          </div>
 
-        <div className="mt-4 flex flex-wrap items-center justify-end gap-2">
-          {canConfirmFound && onFoundIt && (
+          <div className="flex items-center gap-2">
+            {canConfirmFound && onFoundIt && (
+              <button
+                type="button"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  onFoundIt(report);
+                }}
+                className="inline-flex min-h-[34px] items-center gap-1 rounded-full bg-[#FFC107] px-3 py-1 text-xs font-semibold text-[#3B2A00] transition-colors hover:bg-[#E59F00]"
+              >
+                I found this
+              </button>
+            )}
             <button
               type="button"
-              onClick={() => onFoundIt(report)}
-              className="inline-flex items-center gap-1.5 rounded-lg bg-[#16A34A] px-3.5 py-1.5 text-xs font-semibold text-white transition-colors hover:bg-green-700"
+              onClick={(e) => {
+                e.stopPropagation();
+                onSelect(report);
+              }}
+              className="text-sm font-medium text-[#4A3300] hover:underline dark:text-[#FFC107]"
             >
-              <CheckCircle2 className="h-3.5 w-3.5" />
-              Found It
+              View
             </button>
-          )}
-          <button
-            type="button"
-            onClick={() => onSelect(report)}
-            className="rounded-lg border border-slate-200 px-3.5 py-1.5 text-xs font-medium text-[#172554] transition-colors hover:bg-slate-50"
-          >
-            Inspect & Message
-          </button>
+          </div>
         </div>
       </div>
     </article>
