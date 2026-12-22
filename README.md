@@ -4,6 +4,8 @@
 
 Centralized campus networking, smart event discovery, verified official notices, lost & found matching, student marketplace, and travel buddy coordination built with React, TypeScript, Tailwind CSS, Express, and Supabase.
 
+**Website Link: https://campus-connect-3404.ai.studio/ **
+
 ## Features Implemented
 
 - **Authentication & Role-Based Access:** College email signup/verification, login/logout, student onboarding, and role-gated Organizer Console (`student` vs approved `organizer`/`admin`).
