@@ -402,7 +402,6 @@ async function startServer() {
           content: 'Automated verification check for official notices table.',
           category: 'official',
           is_verified_official: true,
-          is_pinned: false,
         })
         .select('id')
         .single();

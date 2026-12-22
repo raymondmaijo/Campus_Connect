@@ -6,9 +6,8 @@ import {
   ALL_CAMPUS_DEPARTMENT,
   CAMPUS_NON_TECH_DOMAINS,
   ENGINEERING_DEPARTMENTS,
-  FACULTY_CLUB_EMAIL_DOMAIN,
   ORGANIZER_DEPARTMENT_OPTIONS,
-  ORGANIZER_TYPES,
+  SELECTABLE_ORGANIZER_TYPES,
   SEMESTERS,
   TARGET_AUDIENCE_OPTIONS,
   TECHNICAL_DOMAINS,
@@ -18,7 +17,6 @@ import {
   inferIdentityFromRajagiriEmail,
   inferOrganizerTypeFromEmail,
   normalizeDepartmentName,
-  parseRajagiriEmailRole,
 } from '../constants/campus';
 import { useApp } from '../context/AppContext';
 import { uploadCampusImage } from '../lib/supabase';
@@ -51,9 +49,6 @@ export const ProfilePage: React.FC = () => {
   const [semester, setSemester] = useState(currentUser?.semester || 1);
   const [gender, setGender] = useState<GenderOption | ''>(currentUser?.gender ?? '');
   const [designation, setDesignation] = useState(currentUser?.designation ?? '');
-  const [facultyAdvisorEmail, setFacultyAdvisorEmail] = useState(
-    currentUser?.facultyAdvisorEmail ?? ''
-  );
   const [officialContactEmail, setOfficialContactEmail] = useState(
     currentUser?.officialContactEmail ?? ''
   );
@@ -146,20 +141,6 @@ export const ProfilePage: React.FC = () => {
     }
 
     if (isOrganizerAccount) {
-      if (organizerType === 'student_club') {
-        const advisorCheck = parseRajagiriEmailRole(facultyAdvisorEmail);
-        if (
-          !facultyAdvisorEmail.trim() ||
-          !advisorCheck.valid ||
-          advisorCheck.accountType !== 'organizer'
-        ) {
-          setError(
-            `Please enter a Faculty Advisor email ending in @${FACULTY_CLUB_EMAIL_DOMAIN}.`
-          );
-          return;
-        }
-      }
-
       if (
         officialContactEmail.trim() &&
         !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(officialContactEmail.trim())
@@ -177,6 +158,7 @@ export const ProfilePage: React.FC = () => {
       }
 
       setSaving(true);
+      const isStudentClub = organizerType === 'student_club';
       const res = await updateProfile({
         organizerType,
         fullName: fullName.trim(),
@@ -184,19 +166,19 @@ export const ProfilePage: React.FC = () => {
         semester: 8,
         gender: gender || undefined,
         designation: designation.trim(),
-        facultyAdvisorEmail:
-          organizerType === 'student_club'
-            ? facultyAdvisorEmail.trim().toLowerCase()
-            : undefined,
         officialContactEmail: officialContactEmail.trim().toLowerCase() || undefined,
         officeLocation: officeLocation.trim(),
         avatarUrl: avatarUrl || undefined,
         bio: bio.trim(),
-        technicalDomains: domains,
-        typicalEventFormats,
-        targetAudience,
-        skills: typicalEventFormats,
-        interests: targetAudience,
+        ...(isStudentClub
+          ? {
+              technicalDomains: domains,
+              typicalEventFormats,
+              targetAudience,
+              skills: typicalEventFormats,
+              interests: targetAudience,
+            }
+          : {}),
         websiteUrl: normalizedWebsite ?? undefined,
         onboardingCompleted: true,
       });
@@ -320,8 +302,8 @@ export const ProfilePage: React.FC = () => {
         <form onSubmit={handleSave} className="space-y-6 rounded-2xl bg-white p-5 sm:p-6 shadow-xs dark:bg-[#261F12]">
           <div>
             <span className={labelClass}>Organizer type</span>
-            <div className="mt-2 grid gap-2 sm:grid-cols-2">
-              {ORGANIZER_TYPES.map((option) => {
+            <div className="mt-2 grid gap-2 sm:grid-cols-3">
+              {SELECTABLE_ORGANIZER_TYPES.map((option) => {
                 const active = organizerType === option.value;
                 return (
                   <button
@@ -420,21 +402,6 @@ export const ProfilePage: React.FC = () => {
           </div>
 
           <div className="grid gap-4 border-t border-[#F0E8D0] pt-5 sm:grid-cols-2 dark:border-[#3A2F1C]">
-            {organizerType === 'student_club' && (
-              <div className="sm:col-span-2">
-                <label className={labelClass}>Faculty advisor email *</label>
-                <div className="relative mt-1.5">
-                  <Mail className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-[#6F6A5C]" />
-                  <input
-                    type="email"
-                    value={facultyAdvisorEmail}
-                    onChange={(e) => setFacultyAdvisorEmail(e.target.value)}
-                    placeholder={`advisor@${FACULTY_CLUB_EMAIL_DOMAIN}`}
-                    className="min-h-[46px] w-full rounded-xl border border-[#F0E8D0] bg-[#FFFBF0]/60 py-2.5 pl-10 pr-4 text-[15px] focus:border-[#4A3300] focus:bg-white focus:outline-none dark:border-[#3A2F1C] dark:bg-[#1B160C]"
-                  />
-                </div>
-              </div>
-            )}
 
             <div>
               <label className={labelClass}>Contact email</label>
@@ -465,63 +432,65 @@ export const ProfilePage: React.FC = () => {
             </div>
           </div>
 
-          <div className="space-y-4 border-t border-[#F0E8D0] pt-5 dark:border-[#3A2F1C]">
-            <DomainSelector
-              title="Tech topics"
-              sections={[
-                { label: 'Tech', domains: TECHNICAL_DOMAINS },
-                { label: 'Campus', domains: CAMPUS_NON_TECH_DOMAINS },
-              ]}
-              selectedDomains={domains}
-              onChange={setDomains}
-              inputId="org-profile-other-domain"
-              otherPlaceholder="Type a topic and tap +"
-            />
+          {organizerType === 'student_club' && (
+            <div className="space-y-4 border-t border-[#F0E8D0] pt-5 dark:border-[#3A2F1C]">
+              <DomainSelector
+                title="Tech topics"
+                sections={[
+                  { label: 'Tech', domains: TECHNICAL_DOMAINS },
+                  { label: 'Campus', domains: CAMPUS_NON_TECH_DOMAINS },
+                ]}
+                selectedDomains={domains}
+                onChange={setDomains}
+                inputId="org-profile-other-domain"
+                otherPlaceholder="Type a topic and tap +"
+              />
 
-            <div>
-              <span className={labelClass}>Event types</span>
-              <div className="mt-2 flex flex-wrap gap-2">
-                {TYPICAL_EVENT_FORMATS.map((fmt) => {
-                  const active = typicalEventFormats.includes(fmt);
-                  return (
-                    <button
-                      key={fmt}
-                      type="button"
-                      onClick={() => toggleFormat(fmt)}
-                      className={`inline-flex min-h-[38px] items-center gap-1.5 rounded-full px-4 py-1.5 text-sm font-medium ${
-                        active
-                          ? 'bg-[#FFC107] text-[#3B2A00]'
-                          : 'bg-[#FFFBF0] text-[#6F6A5C] dark:bg-[#3A2F1C] dark:text-[#B6A98D]'
-                      }`}
+              <div>
+                <span className={labelClass}>Event types</span>
+                <div className="mt-2 flex flex-wrap gap-2">
+                  {TYPICAL_EVENT_FORMATS.map((fmt) => {
+                    const active = typicalEventFormats.includes(fmt);
+                    return (
+                      <button
+                        key={fmt}
+                        type="button"
+                        onClick={() => toggleFormat(fmt)}
+                        className={`inline-flex min-h-[38px] items-center gap-1.5 rounded-full px-4 py-1.5 text-sm font-medium ${
+                          active
+                            ? 'bg-[#FFC107] text-[#3B2A00]'
+                            : 'bg-[#FFFBF0] text-[#6F6A5C] dark:bg-[#3A2F1C] dark:text-[#B6A98D]'
+                        }`}
+                      >
+                        {active && <Check className="h-3.5 w-3.5" />}
+                        {fmt}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
+              <div>
+                <span className={labelClass}>Audience</span>
+                <div className="mt-2 grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
+                  {TARGET_AUDIENCE_OPTIONS.map((aud) => (
+                    <label
+                      key={aud}
+                      className="flex min-h-[42px] cursor-pointer items-center gap-2 rounded-xl border border-[#F0E8D0] bg-[#FFFBF0]/60 px-3 py-2 text-sm text-[#1F1A0F] dark:border-[#3A2F1C] dark:bg-[#1B160C] dark:text-[#FAF3E0]"
                     >
-                      {active && <Check className="h-3.5 w-3.5" />}
-                      {fmt}
-                    </button>
-                  );
-                })}
+                      <input
+                        type="checkbox"
+                        checked={targetAudience.includes(aud)}
+                        onChange={() => toggleAudience(aud)}
+                        className="h-4 w-4 accent-[#FFC107]"
+                      />
+                      {aud}
+                    </label>
+                  ))}
+                </div>
               </div>
             </div>
-
-            <div>
-              <span className={labelClass}>Audience</span>
-              <div className="mt-2 grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
-                {TARGET_AUDIENCE_OPTIONS.map((aud) => (
-                  <label
-                    key={aud}
-                    className="flex min-h-[42px] cursor-pointer items-center gap-2 rounded-xl border border-[#F0E8D0] bg-[#FFFBF0]/60 px-3 py-2 text-sm text-[#1F1A0F] dark:border-[#3A2F1C] dark:bg-[#1B160C] dark:text-[#FAF3E0]"
-                  >
-                    <input
-                      type="checkbox"
-                      checked={targetAudience.includes(aud)}
-                      onChange={() => toggleAudience(aud)}
-                      className="h-4 w-4 accent-[#FFC107]"
-                    />
-                    {aud}
-                  </label>
-                ))}
-              </div>
-            </div>
-          </div>
+          )}
 
           <div className="space-y-4 border-t border-[#F0E8D0] pt-5 dark:border-[#3A2F1C]">
             <div>

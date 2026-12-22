@@ -1,7 +1,17 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { CheckCircle2, Database, Moon, RefreshCw, Sun } from 'lucide-react';
-import { ConfirmDialog } from '../components/ui/StateViews';
+import {
+  CheckCircle2,
+  Database,
+  Flag,
+  Moon,
+  RefreshCw,
+  Sun,
+  Trash2,
+  Upload,
+  X,
+} from 'lucide-react';
+import { ConfirmDialog, ErrorBanner } from '../components/ui/StateViews';
 import {
   USER_GENDER_OPTIONS,
   getOrganizerTypeLabel,
@@ -10,6 +20,16 @@ import {
 import { useApp } from '../context/AppContext';
 import { GenderOption } from '../types/campus';
 import { applyTheme, getStoredTheme, ThemeMode } from '../utils/theme';
+
+const REPORT_FEATURES = ['Event', 'Travel', 'Marketplace', 'Lost and Found'] as const;
+const SUPPORTED_IMAGE_TYPES = new Set([
+  'image/jpeg',
+  'image/jpg',
+  'image/png',
+  'image/webp',
+  'image/gif',
+]);
+const SUPPORTED_IMAGE_EXTS = new Set(['jpg', 'jpeg', 'png', 'webp', 'gif']);
 
 export const SettingsPage: React.FC = () => {
   const {
@@ -29,6 +49,96 @@ export const SettingsPage: React.FC = () => {
   const [confirmResetOpen, setConfirmResetOpen] = useState(false);
   const [savingGender, setSavingGender] = useState(false);
   const [theme, setTheme] = useState<ThemeMode>(() => getStoredTheme());
+
+  // Report modal state (local confirmation only, not stored in Supabase)
+  const [reportOpen, setReportOpen] = useState(false);
+  const [reportedUser, setReportedUser] = useState('');
+  const [reportFeature, setReportFeature] = useState('');
+  const [reportImageFile, setReportImageFile] = useState<File | null>(null);
+  const [reportImagePreview, setReportImagePreview] = useState<string | null>(null);
+  const [reportNotes, setReportNotes] = useState('');
+  const [reportError, setReportError] = useState<string | null>(null);
+  const [reportedBanner, setReportedBanner] = useState<string | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (reportImagePreview) {
+        URL.revokeObjectURL(reportImagePreview);
+      }
+    };
+  }, [reportImagePreview]);
+
+  const clearReportImage = () => {
+    if (reportImagePreview) {
+      URL.revokeObjectURL(reportImagePreview);
+    }
+    setReportImageFile(null);
+    setReportImagePreview(null);
+  };
+
+  const resetReportForm = () => {
+    clearReportImage();
+    setReportedUser('');
+    setReportFeature('');
+    setReportNotes('');
+    setReportError(null);
+  };
+
+  const handleCloseReport = () => {
+    setReportOpen(false);
+    resetReportForm();
+  };
+
+  const handleReportImageChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+
+    const ext = file.name.includes('.')
+      ? file.name.slice(file.name.lastIndexOf('.') + 1).toLowerCase()
+      : '';
+    const mime = (file.type || '').toLowerCase();
+    const isSupported =
+      mime !== 'image/svg+xml' &&
+      ext !== 'svg' &&
+      (SUPPORTED_IMAGE_TYPES.has(mime) || (!mime && SUPPORTED_IMAGE_EXTS.has(ext)));
+
+    if (!isSupported) {
+      setReportError('Please upload a supported image file (JPG, PNG, WebP, or GIF).');
+      return;
+    }
+
+    setReportError(null);
+    if (reportImagePreview) {
+      URL.revokeObjectURL(reportImagePreview);
+    }
+    setReportImageFile(file);
+    setReportImagePreview(URL.createObjectURL(file));
+  };
+
+  const handleReportSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    setReportError(null);
+
+    if (!reportedUser.trim()) {
+      setReportError('Please enter which user you are reporting.');
+      return;
+    }
+    if (!reportFeature) {
+      setReportError('Please select a feature (Event, Travel, Marketplace, or Lost and Found).');
+      return;
+    }
+    if (!reportImageFile) {
+      setReportError('Please upload a supported image file (JPG, PNG, WebP, or GIF).');
+      return;
+    }
+
+    const summaryUser = reportedUser.trim();
+    const summaryFeature = reportFeature;
+    setReportOpen(false);
+    resetReportForm();
+    setReportedBanner(`Reported. Your report for ${summaryUser} (${summaryFeature}) has been submitted.`);
+  };
 
   const handleVerifySupabase = async () => {
     setChecking(true);
@@ -196,6 +306,42 @@ export const SettingsPage: React.FC = () => {
         </section>
       )}
 
+      {/* Report a User */}
+      <section className="rounded-2xl bg-white p-5 sm:p-6 shadow-xs space-y-4 dark:bg-[#261F12]">
+        <div className="flex flex-wrap items-center justify-between gap-4">
+          <div className="flex items-center gap-3">
+            <Flag className="h-5 w-5 text-[#EA0038]" />
+            <div>
+              <h2 className="text-[16px] font-semibold text-[#1F1A0F] dark:text-[#FAF3E0]">
+                Report
+              </h2>
+              <p className="text-sm text-[#6F6A5C] dark:text-[#B6A98D]">
+                Report a user from Event, Travel, Marketplace, or Lost and Found.
+              </p>
+            </div>
+          </div>
+          <button
+            type="button"
+            onClick={() => {
+              setReportedBanner(null);
+              setReportError(null);
+              setReportOpen(true);
+            }}
+            className="inline-flex min-h-[42px] items-center gap-2 rounded-full border border-[#EA0038]/30 px-5 py-2 text-sm font-semibold text-[#EA0038] hover:bg-[#EA0038]/5"
+          >
+            <Flag className="h-4 w-4" />
+            Report
+          </button>
+        </div>
+
+        {reportedBanner && (
+          <div className="flex items-center gap-2 rounded-2xl bg-[#FFF3C4] px-4 py-3 text-sm font-medium text-[#4A3300] dark:bg-[#FFC107]/25 dark:text-[#FFC107]">
+            <CheckCircle2 className="h-4 w-4 shrink-0" />
+            <span>{reportedBanner}</span>
+          </div>
+        )}
+      </section>
+
       {/* Connection (kept at the bottom) */}
       <section className="rounded-2xl bg-white p-5 sm:p-6 shadow-xs space-y-4 dark:bg-[#261F12]">
         <div className="flex flex-wrap items-center justify-between gap-3">
@@ -257,6 +403,151 @@ export const SettingsPage: React.FC = () => {
           resetDemoWorkspace();
         }}
       />
+
+      {reportOpen && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#1F1A0F]/50 p-4">
+          <form
+            onSubmit={handleReportSubmit}
+            className="max-h-[90vh] w-full max-w-md space-y-4 overflow-y-auto rounded-2xl bg-white p-6 shadow-xl dark:bg-[#261F12]"
+          >
+            <div className="flex items-start justify-between gap-3">
+              <div>
+                <h2 className="text-lg font-bold text-[#4A3300] dark:text-[#FAF3E0]">
+                  Report a user
+                </h2>
+                <p className="text-sm text-[#6F6A5C] dark:text-[#B6A98D]">
+                  Share who you are reporting, where it happened, and a screenshot or photo.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={handleCloseReport}
+                aria-label="Close report dialog"
+                className="rounded-full p-1 text-[#6F6A5C] hover:bg-[#FFFBF0] dark:hover:bg-[#3A2F1C]"
+              >
+                <X className="h-5 w-5" />
+              </button>
+            </div>
+
+            {reportError && (
+              <ErrorBanner message={reportError} onDismiss={() => setReportError(null)} />
+            )}
+
+            <div>
+              <label
+                htmlFor="settings-report-user"
+                className="block text-sm font-medium text-[#1F1A0F] dark:text-[#FAF3E0]"
+              >
+                User to report *
+              </label>
+              <input
+                id="settings-report-user"
+                type="text"
+                required
+                value={reportedUser}
+                onChange={(e) => setReportedUser(e.target.value)}
+                placeholder="Name or college email"
+                className="mt-1.5 min-h-[46px] w-full rounded-xl border border-[#F0E8D0] bg-[#FFFBF0] px-4 py-2.5 text-[15px] text-[#1F1A0F] placeholder:text-[#6F6A5C] focus:border-[#4A3300] focus:bg-white focus:outline-none dark:border-[#3A2F1C] dark:bg-[#1B160C] dark:text-[#FAF3E0] dark:placeholder:text-[#B6A98D]"
+              />
+            </div>
+
+            <div>
+              <label
+                htmlFor="settings-report-feature"
+                className="block text-sm font-medium text-[#1F1A0F] dark:text-[#FAF3E0]"
+              >
+                Feature *
+              </label>
+              <select
+                id="settings-report-feature"
+                required
+                value={reportFeature}
+                onChange={(e) => setReportFeature(e.target.value)}
+                className="mt-1.5 min-h-[46px] w-full rounded-xl border border-[#F0E8D0] bg-[#FFFBF0] px-4 py-2.5 text-[15px] text-[#1F1A0F] focus:border-[#4A3300] focus:bg-white focus:outline-none dark:border-[#3A2F1C] dark:bg-[#1B160C] dark:text-[#FAF3E0]"
+              >
+                <option value="">Select feature</option>
+                {REPORT_FEATURES.map((feature) => (
+                  <option key={feature} value={feature}>
+                    {feature}
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            <div>
+              <label className="block text-sm font-medium text-[#1F1A0F] dark:text-[#FAF3E0]">
+                Proof image (JPG, PNG, WebP, GIF) *
+              </label>
+              <div className="mt-1.5 flex items-center gap-2">
+                <label className="flex min-h-[46px] flex-1 cursor-pointer items-center justify-center gap-2 rounded-xl border border-dashed border-[#4A3300]/50 bg-[#FFFBF0] px-4 py-2 text-sm font-medium text-[#4A3300] hover:bg-[#FFF3C4]/40 dark:bg-[#1B160C] dark:text-[#FFC107]">
+                  <Upload className="h-4 w-4 shrink-0" />
+                  <span className="truncate">
+                    {reportImageFile ? reportImageFile.name : 'Upload image'}
+                  </span>
+                  <input
+                    type="file"
+                    accept="image/jpeg,image/png,image/webp,image/gif"
+                    onChange={handleReportImageChange}
+                    className="hidden"
+                  />
+                </label>
+                {reportImageFile && (
+                  <button
+                    type="button"
+                    onClick={clearReportImage}
+                    aria-label="Remove uploaded image"
+                    className="inline-flex min-h-[46px] items-center justify-center rounded-xl border border-[#EA0038]/30 px-3 text-[#EA0038] hover:bg-[#EA0038]/10"
+                  >
+                    <Trash2 className="h-4 w-4" />
+                  </button>
+                )}
+              </div>
+              {reportImagePreview && (
+                <div className="mt-2.5 flex justify-center rounded-xl border border-[#F0E8D0] bg-[#FFFBF0] p-2.5 dark:border-[#3A2F1C] dark:bg-[#1B160C]">
+                  <img
+                    src={reportImagePreview}
+                    alt="Report proof preview"
+                    className="block h-auto max-h-52 w-auto max-w-full rounded-lg object-contain"
+                  />
+                </div>
+              )}
+            </div>
+
+            <div>
+              <label
+                htmlFor="settings-report-notes"
+                className="block text-sm font-medium text-[#1F1A0F] dark:text-[#FAF3E0]"
+              >
+                Details (optional)
+              </label>
+              <textarea
+                id="settings-report-notes"
+                rows={2}
+                value={reportNotes}
+                onChange={(e) => setReportNotes(e.target.value)}
+                placeholder="Briefly describe what happened"
+                className="mt-1.5 w-full rounded-xl border border-[#F0E8D0] bg-[#FFFBF0] px-4 py-2.5 text-[15px] text-[#1F1A0F] placeholder:text-[#6F6A5C] focus:border-[#4A3300] focus:bg-white focus:outline-none dark:border-[#3A2F1C] dark:bg-[#1B160C] dark:text-[#FAF3E0] dark:placeholder:text-[#B6A98D]"
+              />
+            </div>
+
+            <div className="flex justify-end gap-2 pt-2">
+              <button
+                type="button"
+                onClick={handleCloseReport}
+                className="min-h-[42px] rounded-full px-5 py-2 text-sm font-medium text-[#4A3300] hover:bg-[#FFFBF0] dark:text-[#FFC107]"
+              >
+                Cancel
+              </button>
+              <button
+                type="submit"
+                className="min-h-[42px] rounded-full bg-[#FFC107] px-5 py-2 text-sm font-semibold text-[#3B2A00] hover:bg-[#E59F00]"
+              >
+                Submit report
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
     </div>
   );
 };

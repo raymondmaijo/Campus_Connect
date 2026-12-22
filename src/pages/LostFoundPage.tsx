@@ -19,7 +19,7 @@ import { useApp } from '../context/AppContext';
 import { LostFoundReport } from '../types/campus';
 import { getFoundConfirmationsForReport } from '../utils/lostFound';
 import { getSafeTelHref } from '../utils/phone';
-import { findPotentialLostFoundMatches, formatDateTime } from '../utils/recommendations';
+import { formatDateTime } from '../utils/recommendations';
 
 export const LostFoundPage: React.FC = () => {
   const {
@@ -96,15 +96,6 @@ export const LostFoundPage: React.FC = () => {
     setFoundError(null);
     setFoundSuccess(null);
   };
-
-  const isSelectedReportOwner = Boolean(
-    selectedReport && currentUser && selectedReport.reporterId === currentUser.id
-  );
-
-  const selectedMatches = useMemo(() => {
-    if (!selectedReport || !isSelectedReportOwner) return [];
-    return findPotentialLostFoundMatches(selectedReport, normalizedReports);
-  }, [selectedReport, isSelectedReportOwner, normalizedReports]);
 
   const selectedFoundConfirmations = useMemo(() => {
     if (!selectedReport) return [];
@@ -186,12 +177,14 @@ export const LostFoundPage: React.FC = () => {
 
         <div className="flex-1 overflow-y-auto p-5 space-y-5">
           {report.imageUrl && (
-            <img
-              src={report.imageUrl}
-              alt={report.itemName}
-              referrerPolicy="no-referrer"
-              className="max-h-72 w-full rounded-2xl object-cover bg-[#FFFBF0]"
-            />
+            <div className="flex justify-center rounded-2xl border border-[#F0E8D0] bg-[#FFFBF0] p-3 dark:border-[#3A2F1C] dark:bg-[#1B160C]">
+              <img
+                src={report.imageUrl}
+                alt={report.itemName}
+                referrerPolicy="no-referrer"
+                className="block h-auto max-h-[560px] w-auto max-w-full rounded-xl object-contain"
+              />
+            </div>
           )}
 
           <div>
@@ -365,35 +358,6 @@ export const LostFoundPage: React.FC = () => {
             </div>
           )}
 
-          {/* Possible matches (owner only) */}
-          {isSelectedReportOwner && selectedMatches.length > 0 && (
-            <div className="space-y-2 rounded-2xl bg-[#FFFBF0] p-4 dark:bg-[#1B160C]">
-              <p className="text-sm font-semibold text-[#4A3300] dark:text-[#FFC107]">
-                {selectedMatches.length} possible {selectedMatches.length === 1 ? 'match' : 'matches'}
-              </p>
-              {selectedMatches.map(({ report: match, confidence, matchReasons }) => (
-                <button
-                  key={match.id}
-                  type="button"
-                  onClick={() => openReport(match, false)}
-                  className="flex w-full items-center justify-between gap-3 rounded-xl bg-white px-3.5 py-3 text-left text-sm hover:bg-[#FFF3C4]/40 dark:bg-[#261F12]"
-                >
-                  <div className="min-w-0">
-                    <p className="truncate font-semibold text-[#1F1A0F] dark:text-[#FAF3E0]">
-                      {match.itemName}
-                    </p>
-                    <p className="truncate text-xs text-[#6F6A5C] dark:text-[#B6A98D]">
-                      {matchReasons.join(' · ')} · {match.location}
-                    </p>
-                  </div>
-                  <span className="shrink-0 text-xs font-semibold text-[#4A3300] tabular-nums dark:text-[#FFC107]">
-                    {confidence}%
-                  </span>
-                </button>
-              ))}
-            </div>
-          )}
-
           {report.reporterId === currentUser?.id && (
             <div className="flex flex-wrap items-center gap-3 border-t border-[#F0E8D0] pt-4 dark:border-[#3A2F1C]">
               {report.status === 'active' && (
@@ -529,16 +493,11 @@ export const LostFoundPage: React.FC = () => {
             </div>
           ) : (
             filtered.map((report) => {
-              const isOwner = Boolean(currentUser) && report.reporterId === currentUser?.id;
-              const matchCount = isOwner
-                ? findPotentialLostFoundMatches(report, normalizedReports).length
-                : 0;
               const confirmations = getFoundConfirmationsForReport(report.id, lostFoundMessages);
               return (
                 <LostFoundCard
                   key={report.id}
                   report={report}
-                  matchCount={matchCount}
                   currentUserId={currentUser?.id}
                   foundConfirmationCount={confirmations.length}
                   selected={selectedReport?.id === report.id}

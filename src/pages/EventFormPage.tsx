@@ -72,6 +72,7 @@ export const EventFormPage: React.FC = () => {
   const [status, setStatus] = useState<'published' | 'draft'>(
     existing?.status === 'draft' ? 'draft' : 'published'
   );
+  const [authoritiesApproved, setAuthoritiesApproved] = useState(false);
   const [uploading, setUploading] = useState(false);
   const [uploadSuccessMsg, setUploadSuccessMsg] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
@@ -95,12 +96,12 @@ export const EventFormPage: React.FC = () => {
     );
   };
 
-  const handleBannerUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+  const handlePosterUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     e.target.value = '';
     if (!file) return;
     if (!currentUser) {
-      setError('Please sign in before uploading an event banner image.');
+      setError('Please sign in before uploading an event poster.');
       return;
     }
     setUploading(true);
@@ -115,7 +116,7 @@ export const EventFormPage: React.FC = () => {
     setBannerPreviewError(false);
     setBannerUrl(res.url);
     setUploadSuccessMsg(
-      res.storageMode === 'supabase' ? 'Banner uploaded.' : 'Banner added (Sample mode).'
+      res.storageMode === 'supabase' ? 'Poster uploaded.' : 'Poster added (Sample mode).'
     );
   };
 
@@ -158,11 +159,19 @@ export const EventFormPage: React.FC = () => {
       return;
     }
 
-    const normalizedRegistrationUrl = externalRegistrationUrl.trim()
-      ? normalizeExternalUrlInput(externalRegistrationUrl)
-      : null;
-    if (externalRegistrationUrl.trim() && !normalizedRegistrationUrl) {
+    const trimmedRegistrationUrl = externalRegistrationUrl.trim();
+    if (!trimmedRegistrationUrl) {
+      setError('A registration link is required.');
+      return;
+    }
+    const normalizedRegistrationUrl = normalizeExternalUrlInput(trimmedRegistrationUrl);
+    if (!normalizedRegistrationUrl) {
       setError('Please enter a valid registration link (for example, https://forms.gle/...).');
+      return;
+    }
+
+    if (status === 'published' && !authoritiesApproved) {
+      setError('Please confirm that this event is approved by all required authorities before publishing.');
       return;
     }
 
@@ -183,7 +192,7 @@ export const EventFormPage: React.FC = () => {
           : EVEN_SEMESTERS,
       eligibility:
         eligibility.trim() || 'Open to even-semester engineering students (S2, S4, S6, S8)',
-      externalRegistrationUrl: normalizedRegistrationUrl ?? undefined,
+      externalRegistrationUrl: normalizedRegistrationUrl,
       contactPhone: phoneCheck.e164,
       status,
     };
@@ -434,34 +443,42 @@ export const EventFormPage: React.FC = () => {
             </div>
 
             <div>
-              <label className="block text-sm font-medium text-[#1F1A0F] dark:text-[#FAF3E0]">
-                Register link (URL)
+              <label
+                htmlFor="event-registration-url"
+                className="block text-sm font-medium text-[#1F1A0F] dark:text-[#FAF3E0]"
+              >
+                Register link (URL) *
               </label>
               <input
+                id="event-registration-url"
                 type="text"
                 inputMode="url"
+                required
                 value={externalRegistrationUrl}
                 onChange={(e) => setExternalRegistrationUrl(e.target.value)}
                 placeholder="https://forms.gle/..."
                 className={inputClass}
               />
               <p className="mt-1 text-xs text-[#6F6A5C] dark:text-[#B6A98D]">
-                We count how many students tap Register.
+                Required. Clicking Register redirects students to this link.
               </p>
             </div>
 
             <div className="sm:col-span-2">
               <label className="block text-sm font-medium text-[#1F1A0F] dark:text-[#FAF3E0]">
-                Banner image (JPG, PNG, WebP)
+                Event Poster:
               </label>
+              <p className="mt-0.5 text-xs text-[#6F6A5C] dark:text-[#B6A98D]">
+                JPG, PNG, or WebP. Kept in the same aspect ratio you upload.
+              </p>
               <div className="mt-1.5 flex items-center gap-2">
                 <label className="flex min-h-[48px] flex-1 cursor-pointer items-center justify-center gap-2 rounded-xl border border-dashed border-[#4A3300]/50 bg-[#FFFBF0] px-4 py-2.5 text-sm font-medium text-[#4A3300] hover:bg-[#FFF3C4]/40 dark:bg-[#1B160C] dark:text-[#FFC107]">
                   <Upload className="h-4 w-4" />
-                  {uploading ? 'Uploading...' : bannerUrl ? 'Change banner' : 'Upload banner'}
+                  {uploading ? 'Uploading...' : bannerUrl ? 'Change poster' : 'Upload poster'}
                   <input
                     type="file"
                     accept="image/jpeg,image/png,image/webp,image/gif"
-                    onChange={handleBannerUpload}
+                    onChange={handlePosterUpload}
                     disabled={uploading}
                     className="hidden"
                   />
@@ -487,22 +504,44 @@ export const EventFormPage: React.FC = () => {
                 </p>
               )}
               {bannerUrl && !bannerPreviewError && (
-                <div className="mt-2.5 overflow-hidden rounded-xl border border-[#F0E8D0] bg-[#FFFBF0] dark:border-[#3A2F1C]">
+                <div className="mt-3 flex justify-center rounded-xl border border-[#F0E8D0] bg-[#FFFBF0] p-3 dark:border-[#3A2F1C] dark:bg-[#1B160C]">
                   <img
                     src={bannerUrl}
-                    alt="Event banner preview"
+                    alt="Event poster preview"
                     referrerPolicy="no-referrer"
                     onError={() => setBannerPreviewError(true)}
-                    className="h-40 w-full object-cover"
+                    className="block h-auto max-h-[520px] w-auto max-w-full rounded-lg object-contain"
                   />
                 </div>
               )}
               {bannerUrl && bannerPreviewError && (
                 <p className="mt-2 text-sm text-[#8A5300] dark:text-[#F5A623]">
-                  Banner added, but preview could not load. Try a JPG or PNG image.
+                  Poster added, but preview could not load. Try a JPG or PNG image.
                 </p>
               )}
             </div>
+          </div>
+
+          <div className="rounded-2xl border border-[#F0E8D0] bg-[#FFFBF0] p-4 dark:border-[#3A2F1C] dark:bg-[#1B160C]">
+            <label
+              htmlFor="event-authority-approval"
+              className="flex cursor-pointer items-start gap-3 text-[15px] text-[#1F1A0F] dark:text-[#FAF3E0]"
+            >
+              <input
+                id="event-authority-approval"
+                type="checkbox"
+                required={status === 'published'}
+                checked={authoritiesApproved}
+                onChange={(e) => setAuthoritiesApproved(e.target.checked)}
+                className="mt-1 h-4 w-4 shrink-0 rounded border-[#F0E8D0] accent-[#FFC107]"
+              />
+              <span>
+                I confirm that this event has been approved by all required authorities.
+                {status === 'published' && (
+                  <span className="ml-1 font-semibold text-[#EA0038]">*</span>
+                )}
+              </span>
+            </label>
           </div>
 
           <div className="flex items-center justify-end gap-3 border-t border-[#F0E8D0] pt-5 dark:border-[#3A2F1C]">

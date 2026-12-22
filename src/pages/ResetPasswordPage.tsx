@@ -15,7 +15,14 @@ export const ResetPasswordPage: React.FC = () => {
   const [newPassword, setNewPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
   const [submitting, setSubmitting] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(() => {
+    const hashParams = new URLSearchParams(
+      window.location.hash.startsWith('#') ? window.location.hash.slice(1) : window.location.hash
+    );
+    const searchParams = new URLSearchParams(window.location.search);
+    const desc = hashParams.get('error_description') || searchParams.get('error_description');
+    return desc ? desc.replace(/\+/g, ' ') : null;
+  });
   const [success, setSuccess] = useState(false);
 
   const hasValidRecoverySession =
@@ -45,7 +52,7 @@ export const ResetPasswordPage: React.FC = () => {
 
     setSuccess(true);
     window.setTimeout(() => {
-      navigate('/login', { replace: true });
+      navigate(currentUser ? '/dashboard' : '/login', { replace: true });
     }, 1800);
   };
 
@@ -67,13 +74,15 @@ export const ResetPasswordPage: React.FC = () => {
                 Password updated
               </h1>
               <p className="text-[15px] text-[#6F6A5C] dark:text-[#B6A98D]">
-                Your password has been changed. Taking you back to sign in...
+                {currentUser
+                  ? 'Your password has been changed. Taking you to your home screen...'
+                  : 'Your password has been changed. Taking you back to sign in...'}
               </p>
               <Link
-                to="/login"
+                to={currentUser ? '/dashboard' : '/login'}
                 className="inline-flex min-h-[46px] items-center gap-2 rounded-full bg-[#FFC107] px-6 py-2.5 text-[15px] font-semibold text-[#3B2A00] hover:bg-[#E59F00]"
               >
-                Go to sign in
+                {currentUser ? 'Go to Home' : 'Go to sign in'}
                 <ArrowRight className="h-4 w-4" />
               </Link>
             </div>

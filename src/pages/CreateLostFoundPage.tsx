@@ -278,8 +278,12 @@ export const CreateLostFoundPage: React.FC = () => {
               )}
             </div>
             {imageUrl && (
-              <div className="mt-2.5 overflow-hidden rounded-xl border border-[#F0E8D0] bg-[#FFFBF0] dark:border-[#3A2F1C]">
-                <img src={imageUrl} alt="Item preview" className="h-40 w-full object-cover" />
+              <div className="mt-2.5 flex justify-center rounded-xl border border-[#F0E8D0] bg-[#FFFBF0] p-3 dark:border-[#3A2F1C] dark:bg-[#1B160C]">
+                <img
+                  src={imageUrl}
+                  alt="Item preview"
+                  className="block h-auto max-h-[520px] w-auto max-w-full rounded-lg object-contain"
+                />
               </div>
             )}
           </div>

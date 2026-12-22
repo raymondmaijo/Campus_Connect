@@ -8,7 +8,12 @@ import {
   MapPin,
 } from 'lucide-react';
 import { EventRecommendation } from '../../types/campus';
-import { formatDateTime, getSafeExternalUrl, isDeadlinePassed } from '../../utils/recommendations';
+import {
+  formatDateTime,
+  getSafeExternalUrl,
+  isDeadlinePassed,
+  normalizeExternalUrlInput,
+} from '../../utils/recommendations';
 
 interface EventCardProps {
   recommendation: EventRecommendation;
@@ -34,7 +39,9 @@ export const EventCard: React.FC<EventCardProps> = ({
   const { event, isRecommended, summaryReason } = recommendation;
   const [imgError, setImgError] = useState(false);
   const closed = isDeadlinePassed(event.registrationDeadline) || event.status !== 'published';
-  const safeRegistrationUrl = getSafeExternalUrl(event.externalRegistrationUrl);
+  const safeRegistrationUrl =
+    getSafeExternalUrl(event.externalRegistrationUrl) ??
+    normalizeExternalUrlInput(event.externalRegistrationUrl);
 
   const initials = (event.title || 'E')
     .split(/\s+/)
@@ -63,15 +70,17 @@ export const EventCard: React.FC<EventCardProps> = ({
         }`}
       >
         {event.bannerUrl && !imgError ? (
-          <img
-            src={event.bannerUrl}
-            alt={event.title}
-            referrerPolicy="no-referrer"
-            onError={() => setImgError(true)}
-            className="h-12 w-12 shrink-0 rounded-full object-cover"
-          />
+          <div className="flex h-14 w-12 shrink-0 items-center justify-center overflow-hidden rounded-lg border border-[#F0E8D0] bg-[#FFFBF0] dark:border-[#3A2F1C] dark:bg-[#1B160C]">
+            <img
+              src={event.bannerUrl}
+              alt={event.title}
+              referrerPolicy="no-referrer"
+              onError={() => setImgError(true)}
+              className="max-h-full max-w-full object-contain"
+            />
+          </div>
         ) : (
-          <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-[#4A3300] text-sm font-semibold text-white dark:bg-[#FFC107] dark:text-[#3B2A00]">
+          <div className="flex h-14 w-12 shrink-0 items-center justify-center rounded-lg bg-[#4A3300] text-sm font-semibold text-white dark:bg-[#FFC107] dark:text-[#3B2A00]">
             {initials}
           </div>
         )}
@@ -134,15 +143,17 @@ export const EventCard: React.FC<EventCardProps> = ({
       }`}
     >
       {event.bannerUrl && !imgError ? (
-        <img
-          src={event.bannerUrl}
-          alt={event.title}
-          referrerPolicy="no-referrer"
-          onError={() => setImgError(true)}
-          className="h-12 w-12 shrink-0 rounded-full object-cover"
-        />
+        <div className="flex h-16 w-14 shrink-0 items-center justify-center overflow-hidden rounded-lg border border-[#F0E8D0] bg-[#FFFBF0] dark:border-[#3A2F1C] dark:bg-[#1B160C]">
+          <img
+            src={event.bannerUrl}
+            alt={event.title}
+            referrerPolicy="no-referrer"
+            onError={() => setImgError(true)}
+            className="max-h-full max-w-full object-contain"
+          />
+        </div>
       ) : (
-        <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-[#4A3300] text-sm font-semibold text-white dark:bg-[#FFC107] dark:text-[#3B2A00]">
+        <div className="flex h-16 w-14 shrink-0 items-center justify-center rounded-lg bg-[#4A3300] text-sm font-semibold text-white dark:bg-[#FFC107] dark:text-[#3B2A00]">
           {initials}
         </div>
       )}

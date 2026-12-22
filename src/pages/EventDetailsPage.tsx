@@ -23,6 +23,7 @@ import {
   formatDateTime,
   getSafeExternalUrl,
   isDeadlinePassed,
+  normalizeExternalUrlInput,
 } from '../utils/recommendations';
 
 export const EventDetailsPage: React.FC = () => {
@@ -69,7 +70,9 @@ export const EventDetailsPage: React.FC = () => {
   const allowedSemesters = evenTargets.length > 0 ? evenTargets : EVEN_SEMESTERS;
   const isIneligibleSemester =
     currentUser?.role === 'student' && !allowedSemesters.includes(currentUser.semester);
-  const safeExternalUrl = getSafeExternalUrl(event.externalRegistrationUrl);
+  const safeExternalUrl =
+    getSafeExternalUrl(event.externalRegistrationUrl) ??
+    normalizeExternalUrlInput(event.externalRegistrationUrl);
   const safeOrganizerWebsiteUrl = getSafeExternalUrl(event.organizerWebsiteUrl);
   const safeContactTelHref = getSafeTelHref(event.contactPhone);
 
@@ -100,13 +103,13 @@ export const EventDetailsPage: React.FC = () => {
 
       <div className="overflow-hidden rounded-2xl border border-[#F0E8D0] bg-white dark:border-[#3A2F1C] dark:bg-[#261F12]">
         {event.bannerUrl && !imgError ? (
-          <div className="h-64 w-full border-b border-[#F0E8D0] bg-[#FFFBF0] dark:border-[#3A2F1C] dark:bg-[#1B160C]">
+          <div className="flex justify-center border-b border-[#F0E8D0] bg-[#FFFBF0] p-4 sm:p-6 dark:border-[#3A2F1C] dark:bg-[#1B160C]">
             <img
               src={event.bannerUrl}
               alt={event.title}
               referrerPolicy="no-referrer"
               onError={() => setImgError(true)}
-              className="h-full w-full object-cover"
+              className="block h-auto max-h-[680px] w-auto max-w-full rounded-xl object-contain"
             />
           </div>
         ) : (

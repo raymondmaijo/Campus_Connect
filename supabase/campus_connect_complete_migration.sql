@@ -945,8 +945,8 @@ begin
   if new.author_id <> old.author_id or new.created_at <> old.created_at then
     raise exception 'Notice ownership cannot be reassigned.';
   end if;
-  if new.is_verified_official <> old.is_verified_official or new.is_pinned <> old.is_pinned then
-    raise exception 'Verified and pinned notice attributes can only be modified by administrators.';
+  if new.is_verified_official <> old.is_verified_official then
+    raise exception 'Verified notice attribute can only be modified by administrators.';
   end if;
 
   return new;
@@ -2535,7 +2535,7 @@ declare
   tbl text;
 begin
   if exists (select 1 from pg_publication where pubname = 'supabase_realtime') then
-    foreach tbl in array array['events', 'notices', 'notifications', 'travel_join_requests', 'connections']
+    foreach tbl in array array['events', 'notices', 'notifications', 'lost_found_reports', 'lost_found_messages', 'travel_join_requests', 'connections']
     loop
       begin
         execute format('alter publication supabase_realtime add table public.%I', tbl);
@@ -2547,3 +2547,8 @@ begin
   end if;
 end;
 $$;
+
+-- ----------------------------------------------------------------------------
+-- 15. RELOAD POSTGREST SCHEMA CACHE
+-- ----------------------------------------------------------------------------
+notify pgrst, 'reload schema';

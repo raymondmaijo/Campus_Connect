@@ -32,6 +32,7 @@ import {
   formatDateTime,
   getSafeExternalUrl,
   isDeadlinePassed,
+  normalizeExternalUrlInput,
   rankEventsForStudent,
 } from '../utils/recommendations';
 
@@ -279,7 +280,9 @@ export const EventsPage: React.FC<EventsPageProps> = ({ initialTab = 'events' })
   const renderEventDetail = (rec: NonNullable<typeof selectedEventRec>) => {
     const ev = rec.event;
     const closed = isDeadlinePassed(ev.registrationDeadline) || ev.status !== 'published';
-    const safeUrl = getSafeExternalUrl(ev.externalRegistrationUrl);
+    const safeUrl =
+      getSafeExternalUrl(ev.externalRegistrationUrl) ??
+      normalizeExternalUrlInput(ev.externalRegistrationUrl);
     const safePhone = getSafeTelHref(ev.contactPhone);
     const isSaved = bookmarks.some((b) => b.eventId === ev.id && b.studentId === currentUser?.id);
 
@@ -324,12 +327,14 @@ export const EventsPage: React.FC<EventsPageProps> = ({ initialTab = 'events' })
 
         <div className="flex-1 overflow-y-auto p-5 space-y-5">
           {ev.bannerUrl && (
-            <img
-              src={ev.bannerUrl}
-              alt={ev.title}
-              referrerPolicy="no-referrer"
-              className="h-52 w-full rounded-2xl object-cover bg-[#FFFBF0]"
-            />
+            <div className="flex justify-center rounded-2xl border border-[#F0E8D0] bg-[#FFFBF0] p-3 dark:border-[#3A2F1C] dark:bg-[#1B160C]">
+              <img
+                src={ev.bannerUrl}
+                alt={ev.title}
+                referrerPolicy="no-referrer"
+                className="block h-auto max-h-[560px] w-auto max-w-full rounded-xl object-contain"
+              />
+            </div>
           )}
 
           <div>

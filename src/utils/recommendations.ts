@@ -6,7 +6,6 @@ import {
 import {
   CampusEvent,
   EventRecommendation,
-  LostFoundReport,
   Profile,
   TravelRequest,
 } from '../types/campus';
@@ -20,7 +19,11 @@ export function getSafeExternalUrl(raw?: string | null): string | null {
   if (!trimmed) return null;
   try {
     const parsed = new URL(trimmed);
-    if (parsed.protocol === 'https:' || parsed.protocol === 'http:') {
+    if (
+      (parsed.protocol === 'https:' || parsed.protocol === 'http:') &&
+      parsed.hostname &&
+      (parsed.hostname === 'localhost' || parsed.hostname.includes('.'))
+    ) {
       return parsed.toString();
     }
     return null;
@@ -32,7 +35,7 @@ export function getSafeExternalUrl(raw?: string | null): string | null {
 export function normalizeExternalUrlInput(raw?: string | null): string | null {
   if (!raw) return null;
   const trimmed = raw.trim();
-  if (!trimmed) return null;
+  if (!trimmed || /\s/.test(trimmed)) return null;
   const candidate = /^[a-z][a-z0-9+.-]*:/i.test(trimmed) ? trimmed : `https://${trimmed}`;
   return getSafeExternalUrl(candidate);
 }
@@ -212,68 +215,6 @@ export function rankEventsForStudent(
       if (b.score !== a.score) return b.score - a.score;
       return new Date(a.event.startAt).getTime() - new Date(b.event.startAt).getTime();
     });
-}
-
-/**
- * Matches opposite-type Lost & Found reports (lost <-> found) using category,
- * item name keywords, description overlap, and location similarity.
- */
-export function findPotentialLostFoundMatches(
-  target: LostFoundReport,
-  allReports: LostFoundReport[]
-): Array<{ report: LostFoundReport; confidence: number; matchReasons: string[] }> {
-  const oppositeType = target.reportType === 'lost' ? 'found' : 'lost';
-  const tokenize = (value: string) =>
-    value
-      .toLowerCase()
-      .replace(/[^a-z0-9\s]/g, ' ')
-      .split(/\s+/)
-      .filter((token) => token.length >= 3);
-
-  const targetTitleTokens = new Set(tokenize(target.itemName));
-  const targetDescTokens = new Set(tokenize(target.description));
-  const targetLocTokens = new Set(tokenize(target.location));
-
-  return allReports
-    .filter(
-      (candidate) =>
-        candidate.id !== target.id &&
-        candidate.reportType === oppositeType &&
-        candidate.status === 'active'
-    )
-    .map((candidate) => {
-      let score = 0;
-      const matchReasons: string[] = [];
-
-      if (candidate.category === target.category) {
-        score += 35;
-        matchReasons.push(`Same category (${candidate.category})`);
-      }
-
-      const candTitleTokens = tokenize(candidate.itemName);
-      const titleOverlap = candTitleTokens.filter((t) => targetTitleTokens.has(t));
-      if (titleOverlap.length > 0) {
-        score += Math.min(35, titleOverlap.length * 18);
-        matchReasons.push(`Matching item keywords (${titleOverlap.slice(0, 2).join(', ')})`);
-      }
-
-      const candDescTokens = tokenize(candidate.description);
-      const descOverlap = candDescTokens.filter((t) => targetDescTokens.has(t));
-      if (descOverlap.length > 0) {
-        score += Math.min(15, descOverlap.length * 5);
-      }
-
-      const candLocTokens = tokenize(candidate.location);
-      const locOverlap = candLocTokens.filter((t) => targetLocTokens.has(t));
-      if (locOverlap.length > 0) {
-        score += 15;
-        matchReasons.push(`Near ${candidate.location}`);
-      }
-
-      return { report: candidate, confidence: Math.min(99, score), matchReasons };
-    })
-    .filter((item) => item.confidence >= 40)
-    .sort((a, b) => b.confidence - a.confidence);
 }
 
 export interface TravelEligibilityResult {

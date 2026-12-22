@@ -18,9 +18,8 @@ import {
   ALL_CAMPUS_DEPARTMENT,
   CAMPUS_NON_TECH_DOMAINS,
   ENGINEERING_DEPARTMENTS,
-  FACULTY_CLUB_EMAIL_DOMAIN,
   ORGANIZER_DEPARTMENT_OPTIONS,
-  ORGANIZER_TYPES,
+  SELECTABLE_ORGANIZER_TYPES,
   SEMESTERS,
   TARGET_AUDIENCE_OPTIONS,
   TECHNICAL_DOMAINS,
@@ -31,7 +30,6 @@ import {
   inferIdentityFromRajagiriEmail,
   inferOrganizerTypeFromEmail,
   normalizeDepartmentName,
-  parseRajagiriEmailRole,
 } from '../constants/campus';
 import { useApp } from '../context/AppContext';
 import { uploadCampusImage } from '../lib/supabase';
@@ -57,8 +55,9 @@ export const OnboardingPage: React.FC = () => {
     currentUser?.role === 'admin';
 
   const initialOrganizerType: OrganizerType =
-    currentUser?.organizerType ??
-    inferOrganizerTypeFromEmail(currentUser?.email ?? '', currentUser?.fullName);
+    currentUser?.organizerType && currentUser.organizerType !== 'department_association'
+      ? currentUser.organizerType
+      : inferOrganizerTypeFromEmail(currentUser?.email ?? '', currentUser?.fullName);
 
   const [organizerType, setOrganizerType] = useState<OrganizerType>(initialOrganizerType);
   const [fullName, setFullName] = useState(
@@ -78,9 +77,6 @@ export const OnboardingPage: React.FC = () => {
   const [gender, setGender] = useState<GenderOption | ''>(currentUser?.gender ?? '');
   const [designation, setDesignation] = useState(currentUser?.designation ?? '');
 
-  const [facultyAdvisorEmail, setFacultyAdvisorEmail] = useState(
-    currentUser?.facultyAdvisorEmail ?? ''
-  );
   const [officialContactEmail, setOfficialContactEmail] = useState(
     currentUser?.officialContactEmail ?? ''
   );
@@ -174,26 +170,13 @@ export const OnboardingPage: React.FC = () => {
       return;
     }
 
-    if (selectedDomains.length === 0) {
+    const needsTopicsAndAudience = !isClubOrFaculty || organizerType === 'student_club';
+    if (needsTopicsAndAudience && selectedDomains.length === 0) {
       setError('Select at least one domain to personalize your Campus Connect feed.');
       return;
     }
 
     if (isClubOrFaculty) {
-      if (organizerType === 'student_club') {
-        const advisorCheck = parseRajagiriEmailRole(facultyAdvisorEmail);
-        if (
-          !facultyAdvisorEmail.trim() ||
-          !advisorCheck.valid ||
-          advisorCheck.accountType !== 'organizer'
-        ) {
-          setError(
-            `Student Clubs must link a supervising Faculty Advisor using an official @${FACULTY_CLUB_EMAIL_DOMAIN} email address.`
-          );
-          return;
-        }
-      }
-
       if (
         officialContactEmail.trim() &&
         !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(officialContactEmail.trim())
@@ -202,14 +185,16 @@ export const OnboardingPage: React.FC = () => {
         return;
       }
 
-      if (typicalEventFormats.length === 0) {
-        setError('Select at least one Typical Event Format your body publishes.');
-        return;
-      }
+      if (organizerType === 'student_club') {
+        if (typicalEventFormats.length === 0) {
+          setError('Select at least one Typical Event Format your body publishes.');
+          return;
+        }
 
-      if (targetAudience.length === 0) {
-        setError('Select at least one Target Audience group.');
-        return;
+        if (targetAudience.length === 0) {
+          setError('Select at least one Target Audience group.');
+          return;
+        }
       }
 
       const normalizedWebsite = websiteUrl.trim()
@@ -221,23 +206,24 @@ export const OnboardingPage: React.FC = () => {
       }
 
       setSaving(true);
+      const isStudentClub = organizerType === 'student_club';
       const res = await updateProfile({
         organizerType,
         fullName: fullName.trim(),
         department,
         semester: 8,
         designation: designation.trim(),
-        facultyAdvisorEmail:
-          organizerType === 'student_club'
-            ? facultyAdvisorEmail.trim().toLowerCase()
-            : undefined,
         officialContactEmail: officialContactEmail.trim().toLowerCase() || undefined,
         officeLocation: officeLocation.trim(),
-        technicalDomains: selectedDomains,
-        typicalEventFormats,
-        targetAudience,
-        skills: typicalEventFormats,
-        interests: targetAudience,
+        ...(isStudentClub
+          ? {
+              technicalDomains: selectedDomains,
+              typicalEventFormats,
+              targetAudience,
+              skills: typicalEventFormats,
+              interests: targetAudience,
+            }
+          : {}),
         bio: bio.trim(),
         avatarUrl: avatarUrl || undefined,
         websiteUrl: normalizedWebsite ?? undefined,
@@ -397,11 +383,11 @@ export const OnboardingPage: React.FC = () => {
                     Organizer type *
                   </span>
                   <div
-                    className="mt-2 grid gap-2.5 sm:grid-cols-2"
+                    className="mt-2 grid gap-2.5 sm:grid-cols-3"
                     role="radiogroup"
                     aria-label="Organizer type"
                   >
-                    {ORGANIZER_TYPES.map((option) => {
+                    {SELECTABLE_ORGANIZER_TYPES.map((option) => {
                       const active = organizerType === option.value;
                       return (
                         <button
@@ -500,34 +486,9 @@ export const OnboardingPage: React.FC = () => {
               <section className="space-y-4">
                 <div className="border-b border-[#F0E8D0] pb-2 dark:border-[#3A2F1C]">
                   <h2 className="text-[16px] font-semibold text-[#4A3300] dark:text-[#FAF3E0]">
-                    2. Contact and verification
+                    2. Contact
                   </h2>
                 </div>
-
-                {organizerType === 'student_club' && (
-                  <div className="rounded-2xl bg-[#FFF3C4]/50 p-4 dark:bg-[#FFC107]/15">
-                    <label
-                      htmlFor="onb-advisor-email"
-                      className="block text-sm font-semibold text-[#4A3300] dark:text-[#FFC107]"
-                    >
-                      Faculty advisor email *
-                    </label>
-                    <p className="mt-0.5 text-sm text-[#6F6A5C] dark:text-[#B6A98D]">
-                      Must use @{FACULTY_CLUB_EMAIL_DOMAIN}.
-                    </p>
-                    <div className="relative mt-2">
-                      <Mail className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-[#6F6A5C]" />
-                      <input
-                        id="onb-advisor-email"
-                        type="email"
-                        value={facultyAdvisorEmail}
-                        onChange={(e) => setFacultyAdvisorEmail(e.target.value)}
-                        placeholder={`faculty.advisor@${FACULTY_CLUB_EMAIL_DOMAIN}`}
-                        className="min-h-[46px] w-full rounded-xl border border-[#F0E8D0] bg-white py-2.5 pl-10 pr-4 text-[16px] text-[#1F1A0F] focus:border-[#4A3300] focus:outline-none dark:border-[#3A2F1C] dark:bg-[#261F12] dark:text-[#FAF3E0]"
-                      />
-                    </div>
-                  </div>
-                )}
 
                 <div className="grid gap-4 sm:grid-cols-2">
                   <div>
@@ -572,82 +533,84 @@ export const OnboardingPage: React.FC = () => {
                 </div>
               </section>
 
-              <section className="space-y-5">
-                <div className="border-b border-[#F0E8D0] pb-2 dark:border-[#3A2F1C]">
-                  <h2 className="text-[16px] font-semibold text-[#4A3300] dark:text-[#FAF3E0]">
-                    3. Topics and audience
-                  </h2>
-                </div>
+              {organizerType === 'student_club' && (
+                <section className="space-y-5">
+                  <div className="border-b border-[#F0E8D0] pb-2 dark:border-[#3A2F1C]">
+                    <h2 className="text-[16px] font-semibold text-[#4A3300] dark:text-[#FAF3E0]">
+                      3. Topics and audience
+                    </h2>
+                  </div>
 
-                <DomainSelector
-                  title="Topics *"
-                  sections={[
-                    { label: 'Technical topics', domains: TECHNICAL_DOMAINS },
-                    {
-                      label: 'Campus, cultural, sports & career',
-                      domains: CAMPUS_NON_TECH_DOMAINS,
-                    },
-                  ]}
-                  selectedDomains={selectedDomains}
-                  onChange={setSelectedDomains}
-                  columnsClassName="sm:grid-cols-2"
-                  inputId="onb-org-other-domain"
-                  otherPlaceholder="Add another topic (e.g., Cloud, Photography)"
-                />
+                  <DomainSelector
+                    title="Topics *"
+                    sections={[
+                      { label: 'Technical topics', domains: TECHNICAL_DOMAINS },
+                      {
+                        label: 'Campus, cultural, sports & career',
+                        domains: CAMPUS_NON_TECH_DOMAINS,
+                      },
+                    ]}
+                    selectedDomains={selectedDomains}
+                    onChange={setSelectedDomains}
+                    columnsClassName="sm:grid-cols-2"
+                    inputId="onb-org-other-domain"
+                    otherPlaceholder="Add another topic (e.g., Cloud, Photography)"
+                  />
 
-                <div>
-                  <span className="block text-sm font-medium text-[#1F1A0F] dark:text-[#FAF3E0]">
-                    Event formats ({typicalEventFormats.length} selected) *
-                  </span>
-                  <div className="mt-2 flex flex-wrap gap-2">
-                    {TYPICAL_EVENT_FORMATS.map((fmt) => {
-                      const active = typicalEventFormats.includes(fmt);
-                      return (
-                        <button
-                          key={fmt}
-                          type="button"
-                          onClick={() => toggleFormat(fmt)}
-                          className={`inline-flex min-h-[40px] items-center gap-1.5 rounded-full border px-4 py-1.5 text-sm font-medium transition-colors ${
-                            active
-                              ? 'border-[#FFC107] bg-[#FFF3C4] text-[#4A3300] dark:bg-[#FFC107]/25 dark:text-[#FFC107]'
-                              : 'border-[#F0E8D0] bg-white text-[#6F6A5C] hover:bg-[#FFFBF0] dark:border-[#3A2F1C] dark:bg-[#1B160C] dark:text-[#B6A98D]'
-                          }`}
+                  <div>
+                    <span className="block text-sm font-medium text-[#1F1A0F] dark:text-[#FAF3E0]">
+                      Event formats ({typicalEventFormats.length} selected) *
+                    </span>
+                    <div className="mt-2 flex flex-wrap gap-2">
+                      {TYPICAL_EVENT_FORMATS.map((fmt) => {
+                        const active = typicalEventFormats.includes(fmt);
+                        return (
+                          <button
+                            key={fmt}
+                            type="button"
+                            onClick={() => toggleFormat(fmt)}
+                            className={`inline-flex min-h-[40px] items-center gap-1.5 rounded-full border px-4 py-1.5 text-sm font-medium transition-colors ${
+                              active
+                                ? 'border-[#FFC107] bg-[#FFF3C4] text-[#4A3300] dark:bg-[#FFC107]/25 dark:text-[#FFC107]'
+                                : 'border-[#F0E8D0] bg-white text-[#6F6A5C] hover:bg-[#FFFBF0] dark:border-[#3A2F1C] dark:bg-[#1B160C] dark:text-[#B6A98D]'
+                            }`}
+                          >
+                            {active && <Check className="h-3.5 w-3.5" />}
+                            {fmt}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+
+                  <div>
+                    <span className="block text-sm font-medium text-[#1F1A0F] dark:text-[#FAF3E0]">
+                      Target audience ({targetAudience.length} selected) *
+                    </span>
+                    <div className="mt-2 grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
+                      {TARGET_AUDIENCE_OPTIONS.map((aud) => (
+                        <label
+                          key={aud}
+                          className="flex min-h-[44px] cursor-pointer items-center gap-2.5 rounded-xl border border-[#F0E8D0] bg-[#FFFBF0] px-3 py-2 text-sm text-[#1F1A0F] dark:border-[#3A2F1C] dark:bg-[#1B160C] dark:text-[#FAF3E0]"
                         >
-                          {active && <Check className="h-3.5 w-3.5" />}
-                          {fmt}
-                        </button>
-                      );
-                    })}
+                          <input
+                            type="checkbox"
+                            checked={targetAudience.includes(aud)}
+                            onChange={() => toggleAudience(aud)}
+                            className="h-4 w-4 rounded accent-[#FFC107]"
+                          />
+                          <span>{aud}</span>
+                        </label>
+                      ))}
+                    </div>
                   </div>
-                </div>
-
-                <div>
-                  <span className="block text-sm font-medium text-[#1F1A0F] dark:text-[#FAF3E0]">
-                    Target audience ({targetAudience.length} selected) *
-                  </span>
-                  <div className="mt-2 grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
-                    {TARGET_AUDIENCE_OPTIONS.map((aud) => (
-                      <label
-                        key={aud}
-                        className="flex min-h-[44px] cursor-pointer items-center gap-2.5 rounded-xl border border-[#F0E8D0] bg-[#FFFBF0] px-3 py-2 text-sm text-[#1F1A0F] dark:border-[#3A2F1C] dark:bg-[#1B160C] dark:text-[#FAF3E0]"
-                      >
-                        <input
-                          type="checkbox"
-                          checked={targetAudience.includes(aud)}
-                          onChange={() => toggleAudience(aud)}
-                          className="h-4 w-4 rounded accent-[#FFC107]"
-                        />
-                        <span>{aud}</span>
-                      </label>
-                    ))}
-                  </div>
-                </div>
-              </section>
+                </section>
+              )}
 
               <section className="space-y-4">
                 <div className="border-b border-[#F0E8D0] pb-2 dark:border-[#3A2F1C]">
                   <h2 className="text-[16px] font-semibold text-[#4A3300] dark:text-[#FAF3E0]">
-                    4. Public profile
+                    {organizerType === 'student_club' ? '4. Public profile' : '3. Public profile'}
                   </h2>
                 </div>
 

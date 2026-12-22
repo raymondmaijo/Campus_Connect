@@ -5,7 +5,6 @@ import { formatDateTime } from '../../utils/recommendations';
 
 interface LostFoundCardProps {
   report: LostFoundReport;
-  matchCount?: number;
   currentUserId?: string;
   foundConfirmationCount?: number;
   selected?: boolean;
@@ -15,7 +14,6 @@ interface LostFoundCardProps {
 
 export const LostFoundCard: React.FC<LostFoundCardProps> = ({
   report,
-  matchCount = 0,
   currentUserId,
   foundConfirmationCount = 0,
   selected = false,
@@ -41,13 +39,15 @@ export const LostFoundCard: React.FC<LostFoundCardProps> = ({
     >
       {/* Square photo thumbnail on the left */}
       {report.imageUrl && !imgError ? (
-        <img
-          src={report.imageUrl}
-          alt={report.itemName}
-          referrerPolicy="no-referrer"
-          onError={() => setImgError(true)}
-          className="h-16 w-16 shrink-0 rounded-xl object-cover bg-[#FFFBF0]"
-        />
+        <div className="flex h-16 w-16 shrink-0 items-center justify-center overflow-hidden rounded-xl border border-[#F0E8D0] bg-[#FFFBF0] dark:border-[#3A2F1C] dark:bg-[#1B160C]">
+          <img
+            src={report.imageUrl}
+            alt={report.itemName}
+            referrerPolicy="no-referrer"
+            onError={() => setImgError(true)}
+            className="max-h-full max-w-full object-contain"
+          />
+        </div>
       ) : (
         <div
           className={`flex h-16 w-16 shrink-0 items-center justify-center rounded-xl ${
@@ -89,11 +89,6 @@ export const LostFoundCard: React.FC<LostFoundCardProps> = ({
             {report.isDemo && (
               <span className="rounded-full bg-[#FFFBF0] px-2 py-0.5 text-[11px] font-medium text-[#6F6A5C] dark:bg-[#3A2F1C] dark:text-[#B6A98D]">
                 Sample
-              </span>
-            )}
-            {isOwner && matchCount > 0 && report.status === 'active' && (
-              <span className="text-xs font-medium text-[#4A3300] dark:text-[#FFC107]">
-                {matchCount} possible {matchCount === 1 ? 'match' : 'matches'}
               </span>
             )}
             {foundConfirmationCount > 0 && report.reportType === 'lost' && (

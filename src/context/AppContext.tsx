@@ -50,7 +50,10 @@ import {
   normalizeDepartmentName,
   parseRajagiriEmailRole,
 } from '../constants/campus';
-import { evaluateTravelEligibility } from '../utils/recommendations';
+import {
+  evaluateTravelEligibility,
+  normalizeExternalUrlInput,
+} from '../utils/recommendations';
 import { formatFoundConfirmationMessage } from '../utils/lostFound';
 import { maskMobileNumber, normalizeMobileNumber } from '../utils/phone';
 
@@ -112,14 +115,36 @@ function getInitialDemoState(): PersistedDemoState {
       const parsed = JSON.parse(raw) as PersistedDemoState;
       if (parsed && Array.isArray(parsed.events) && Array.isArray(parsed.profiles)) {
         const demoProfileMap = new Map(DEMO_PROFILES.map((p) => [p.id, p]));
-        const demoTravelMap = new Map(DEMO_TRAVEL_REQUESTS.map((t) => [t.id, t]));
+        const removedSeedIds = new Set([
+          'evt-1', 'evt-2', 'evt-3', 'evt-4', 'evt-5', 'evt-6', 'evt-7', 'evt-8',
+          'evt-9', 'evt-10', 'evt-11', 'evt-12', 'evt-13', 'evt-14', 'evt-15',
+          'lf-1', 'lf-2', 'lf-3', 'lf-4', 'lf-5', 'lf-6', 'lf-7', 'lf-8', 'lf-9',
+          'lfm-1',
+          'mkt-1', 'mkt-2', 'mkt-3', 'mkt-4', 'mkt-5', 'mkt-6',
+          'trv-1', 'trv-2', 'trv-3', 'trv-4', 'trv-5', 'trv-6',
+          'tjr-1',
+          'reg-1',
+          'bmk-1', 'bmk-2',
+        ]);
+        const keepLocal = <T extends { id: string; isDemo?: boolean }>(items?: T[]) =>
+          (items ?? []).filter((item) => !item.isDemo && !removedSeedIds.has(item.id));
+        const keptEvents = keepLocal(parsed.events);
+        const keptLostFound = keepLocal(parsed.lostFoundReports);
+        const keptMarketplace = keepLocal(parsed.marketplaceListings);
+        const keptTravel = keepLocal(parsed.travelRequests);
+
         return {
           ...parsed,
           profiles: parsed.profiles.map((p) => ({
             ...p,
             gender: p.gender ?? demoProfileMap.get(p.id)?.gender,
           })),
-          marketplaceListings: (parsed.marketplaceListings ?? []).map((item) => {
+          events: keptEvents,
+          registrations: (parsed.registrations ?? []).filter((r) => !removedSeedIds.has(r.id)),
+          bookmarks: (parsed.bookmarks ?? []).filter((b) => !removedSeedIds.has(b.id)),
+          lostFoundReports: keptLostFound,
+          lostFoundMessages: (parsed.lostFoundMessages ?? []).filter((m) => !removedSeedIds.has(m.id)),
+          marketplaceListings: keptMarketplace.map((item) => {
             const rawType = (item as unknown as { listingType?: string }).listingType;
             return {
               ...item,
@@ -134,15 +159,12 @@ function getInitialDemoState(): PersistedDemoState {
               inquiryType: rawType === 'claim' ? ('claim' as const) : ('buy' as const),
             };
           }),
-          travelRequests: (parsed.travelRequests ?? []).map((trip) => {
-            const fallback = demoTravelMap.get(trip.id);
-            return {
-              ...trip,
-              genderPreference: trip.genderPreference ?? fallback?.genderPreference ?? 'any',
-              companionRequirements:
-                trip.companionRequirements ?? fallback?.companionRequirements,
-            };
-          }),
+          travelRequests: keptTravel.map((trip) => ({
+            ...trip,
+            genderPreference: trip.genderPreference ?? 'any',
+            companionRequirements: trip.companionRequirements,
+          })),
+          travelJoinRequests: (parsed.travelJoinRequests ?? []).filter((j) => !removedSeedIds.has(j.id)),
         };
       }
     }
@@ -1058,13 +1080,13 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         });
       };
 
-      const { data: sessionData } = await client.auth.getSession();
-      if (!active) return;
-      await handleSessionUser(
-        sessionData.session?.user ?? null,
-        sessionData.session?.access_token ?? null,
-        true
+      const urlParams = new URLSearchParams(window.location.search);
+      const hashParams = new URLSearchParams(
+        window.location.hash.startsWith('#') ? window.location.hash.slice(1) : window.location.hash
       );
+      if (urlParams.get('type') === 'recovery' || hashParams.get('type') === 'recovery') {
+        setIsPasswordRecovery(true);
+      }
 
       const { data: authSub } = client.auth.onAuthStateChange((event, session) => {
         if (event === 'INITIAL_SESSION') return;
@@ -1078,6 +1100,14 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         );
       });
       authUnsubscribe = () => authSub.subscription.unsubscribe();
+
+      const { data: sessionData } = await client.auth.getSession();
+      if (!active) return;
+      await handleSessionUser(
+        sessionData.session?.user ?? null,
+        sessionData.session?.access_token ?? null,
+        true
+      );
 
       const channel = client
         .channel('campus-connect-realtime')
@@ -1247,23 +1277,9 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     return [...sbProfiles, ...demoState.profiles.filter((p) => !sbIds.has(p.id))];
   }, [mode, sbProfiles, demoState.profiles]);
 
-  const events = useMemo(() => {
-    if (mode !== 'supabase') return enrichedDemoEvents;
-    const sbIds = new Set(sbEvents.map((e) => e.id));
-    return [...sbEvents, ...enrichedDemoEvents.filter((e) => !sbIds.has(e.id))];
-  }, [mode, sbEvents, enrichedDemoEvents]);
-
-  const registrations = useMemo(() => {
-    if (mode !== 'supabase') return demoState.registrations;
-    const sbIds = new Set(sbRegistrations.map((r) => r.id));
-    return [...sbRegistrations, ...demoState.registrations.filter((r) => !sbIds.has(r.id))];
-  }, [mode, sbRegistrations, demoState.registrations]);
-
-  const bookmarks = useMemo(() => {
-    if (mode !== 'supabase') return demoState.bookmarks;
-    const sbIds = new Set(sbBookmarks.map((b) => b.id));
-    return [...sbBookmarks, ...demoState.bookmarks.filter((b) => !sbIds.has(b.id))];
-  }, [mode, sbBookmarks, demoState.bookmarks]);
+  const events = mode === 'supabase' ? sbEvents : enrichedDemoEvents;
+  const registrations = mode === 'supabase' ? sbRegistrations : demoState.registrations;
+  const bookmarks = mode === 'supabase' ? sbBookmarks : demoState.bookmarks;
 
   const notices = useMemo(() => {
     if (mode !== 'supabase') return enrichedDemoNotices;
@@ -1271,41 +1287,12 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     return [...sbNotices, ...enrichedDemoNotices.filter((n) => !sbIds.has(n.id))];
   }, [mode, sbNotices, enrichedDemoNotices]);
 
-  const lostFoundReports = useMemo(() => {
-    if (mode !== 'supabase') return demoState.lostFoundReports;
-    const sbIds = new Set(sbLostFound.map((r) => r.id));
-    return [...sbLostFound, ...demoState.lostFoundReports.filter((r) => !sbIds.has(r.id))];
-  }, [mode, sbLostFound, demoState.lostFoundReports]);
-
-  const lostFoundMessages = useMemo(() => {
-    if (mode !== 'supabase') return demoState.lostFoundMessages;
-    const sbIds = new Set(sbLostFoundMsgs.map((m) => m.id));
-    return [...sbLostFoundMsgs, ...demoState.lostFoundMessages.filter((m) => !sbIds.has(m.id))];
-  }, [mode, sbLostFoundMsgs, demoState.lostFoundMessages]);
-
-  const marketplaceListings = useMemo(() => {
-    if (mode !== 'supabase') return demoState.marketplaceListings;
-    const sbIds = new Set(sbMarketplace.map((l) => l.id));
-    return [...sbMarketplace, ...demoState.marketplaceListings.filter((l) => !sbIds.has(l.id))];
-  }, [mode, sbMarketplace, demoState.marketplaceListings]);
-
-  const marketplaceInquiries = useMemo(() => {
-    if (mode !== 'supabase') return demoState.marketplaceInquiries;
-    const sbIds = new Set(sbMarketplaceInq.map((i) => i.id));
-    return [...sbMarketplaceInq, ...demoState.marketplaceInquiries.filter((i) => !sbIds.has(i.id))];
-  }, [mode, sbMarketplaceInq, demoState.marketplaceInquiries]);
-
-  const travelRequests = useMemo(() => {
-    if (mode !== 'supabase') return demoState.travelRequests;
-    const sbIds = new Set(sbTravel.map((t) => t.id));
-    return [...sbTravel, ...demoState.travelRequests.filter((t) => !sbIds.has(t.id))];
-  }, [mode, sbTravel, demoState.travelRequests]);
-
-  const travelJoinRequests = useMemo(() => {
-    if (mode !== 'supabase') return demoState.travelJoinRequests;
-    const sbIds = new Set(sbTravelJoins.map((j) => j.id));
-    return [...sbTravelJoins, ...demoState.travelJoinRequests.filter((j) => !sbIds.has(j.id))];
-  }, [mode, sbTravelJoins, demoState.travelJoinRequests]);
+  const lostFoundReports = mode === 'supabase' ? sbLostFound : demoState.lostFoundReports;
+  const lostFoundMessages = mode === 'supabase' ? sbLostFoundMsgs : demoState.lostFoundMessages;
+  const marketplaceListings = mode === 'supabase' ? sbMarketplace : demoState.marketplaceListings;
+  const marketplaceInquiries = mode === 'supabase' ? sbMarketplaceInq : demoState.marketplaceInquiries;
+  const travelRequests = mode === 'supabase' ? sbTravel : demoState.travelRequests;
+  const travelJoinRequests = mode === 'supabase' ? sbTravelJoins : demoState.travelJoinRequests;
 
   const connections = mode === 'supabase' ? sbConnections : demoState.connections;
   const communities = mode === 'supabase' ? sbCommunities : demoState.communities;
@@ -1720,10 +1707,20 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       };
     }
 
+    const normalizedRegistrationUrl = normalizeExternalUrlInput(payload.externalRegistrationUrl);
+    if (!normalizedRegistrationUrl) {
+      return {
+        ok: false,
+        error: 'Please enter a valid registration link (for example, https://forms.gle/...).',
+        persistedTo: mode === 'supabase' ? 'supabase' : 'demo-local',
+      };
+    }
+
     const evenTargets = payload.targetSemesters.filter((s) => EVEN_SEMESTERS.includes(s));
     const safeTargetSemesters = evenTargets.length > 0 ? evenTargets : EVEN_SEMESTERS;
     const sanitizedPayload = {
       ...payload,
+      externalRegistrationUrl: normalizedRegistrationUrl,
       targetSemesters: safeTargetSemesters,
     };
 
@@ -1861,7 +1858,15 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         updatePayload.eligibility = sanitizedUpdates.eligibility;
       }
       if ('externalRegistrationUrl' in sanitizedUpdates) {
-        updatePayload.external_registration_url = sanitizedUpdates.externalRegistrationUrl || null;
+        const normalizedUrl = normalizeExternalUrlInput(sanitizedUpdates.externalRegistrationUrl);
+        if (!normalizedUrl) {
+          return {
+            ok: false,
+            error: 'Please enter a valid registration link (for example, https://forms.gle/...).',
+            persistedTo: 'supabase',
+          };
+        }
+        updatePayload.external_registration_url = normalizedUrl;
       }
       if ('contactPhone' in sanitizedUpdates) {
         updatePayload.contact_phone = sanitizedUpdates.contactPhone || '';
@@ -1912,9 +1917,21 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       return { ok: true, persistedTo: 'supabase' };
     }
 
+    if ('externalRegistrationUrl' in sanitizedUpdates) {
+      const normalizedUrl = normalizeExternalUrlInput(sanitizedUpdates.externalRegistrationUrl);
+      if (!normalizedUrl) {
+        return {
+          ok: false,
+          error: 'Please enter a valid registration link (for example, https://forms.gle/...).',
+          persistedTo: 'demo-local',
+        };
+      }
+      sanitizedUpdates.externalRegistrationUrl = normalizedUrl;
+    }
+
     setDemoState((prev) => ({
       ...prev,
-      events: prev.events.map((e) => (e.id === eventId ? { ...e, ...updates } : e)),
+      events: prev.events.map((e) => (e.id === eventId ? { ...e, ...sanitizedUpdates } : e)),
     }));
     pushToast('Event updated locally (Demo Mode).', 'success');
     return { ok: true, persistedTo: 'demo-local' };
@@ -2925,18 +2942,18 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     }
 
     if (mode === 'supabase' && supabase && !targetTrip?.isDemo) {
-      const { error } = await supabase.from('travel_join_requests').upsert(
-        {
-          travel_request_id: travelRequestId,
-          requester_id: currentUser.id,
-          seats_requested: seatsRequested,
-          message,
-          status: 'pending',
-        },
-        { onConflict: 'travel_request_id,requester_id' }
-      );
+      const { error } = await supabase.from('travel_join_requests').insert({
+        travel_request_id: travelRequestId,
+        requester_id: currentUser.id,
+        seats_requested: seatsRequested,
+        message,
+        status: 'pending',
+      });
       if (error) {
-        const errMsg = formatSupabaseWriteError(error.message, 'Failed to send join request.');
+        const errMsg =
+          error.code === '23505'
+            ? 'You already sent a join request for this trip.'
+            : formatSupabaseWriteError(error.message, 'Failed to send join request.');
         pushToast(errMsg, 'error');
         return { ok: false, error: errMsg, persistedTo: 'supabase' };
       }

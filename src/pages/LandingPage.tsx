@@ -1,5 +1,5 @@
 import React from 'react';
-import { Link } from 'react-router-dom';
+import { Link, Navigate } from 'react-router-dom';
 import {
   ArrowRight,
   Car,
@@ -15,7 +15,11 @@ import { useApp } from '../context/AppContext';
 import { formatDateTime } from '../utils/recommendations';
 
 export const LandingPage: React.FC = () => {
-  const { currentUser, events, notices, mode, missingEnvVars } = useApp();
+  const { currentUser, events, notices, mode, missingEnvVars, isPasswordRecovery } = useApp();
+
+  if (isPasswordRecovery) {
+    return <Navigate to="/reset-password" replace />;
+  }
 
   const featuredEvents = events.filter((e) => e.status === 'published').slice(0, 3);
   const featuredNotices = notices.slice(0, 2);
@@ -194,7 +198,7 @@ export const LandingPage: React.FC = () => {
                       For organizers
                     </p>
                     <p className="mt-1 text-sm leading-relaxed text-[#6F6A5C] dark:text-[#B6A98D]">
-                      Post events with banners, target semesters, and track Register taps.
+                      Post events with posters, target semesters, and track Register taps.
                     </p>
                   </div>
                 </div>
@@ -257,8 +261,8 @@ export const LandingPage: React.FC = () => {
                   Lost and Found
                 </h3>
                 <p className="mt-2 text-[15px] leading-relaxed text-[#6F6A5C] dark:text-[#B6A98D]">
-                  Report lost or found items with photos and places. Owners see possible matches and
-                  get a note when someone taps I found this.
+                  Report lost or found items with photos and places, and get a note when someone
+                  taps I found this.
                 </p>
               </div>
 

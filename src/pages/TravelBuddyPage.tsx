@@ -187,7 +187,8 @@ export const TravelBuddyPage: React.FC = () => {
               {trip.startingLocation} to {trip.destination}
             </h3>
             <p className="mt-1.5 text-[15px] text-[#6F6A5C] tabular-nums dark:text-[#B6A98D]">
-              {schedule} · {trip.availableSeats} {trip.availableSeats === 1 ? 'seat' : 'seats'} left · {trip.transportPreference}
+              {schedule} · {trip.availableSeats} {trip.availableSeats === 1 ? 'seat' : 'seats'} left
+              {trip.transportPreference.trim() ? ` · ${trip.transportPreference}` : ''}
             </p>
           </div>
 

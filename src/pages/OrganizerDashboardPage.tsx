@@ -10,7 +10,11 @@ import {
 } from 'lucide-react';
 import { ConfirmDialog, EmptyState } from '../components/ui/StateViews';
 import { useApp } from '../context/AppContext';
-import { formatDateTime, getSafeExternalUrl } from '../utils/recommendations';
+import {
+  formatDateTime,
+  getSafeExternalUrl,
+  normalizeExternalUrlInput,
+} from '../utils/recommendations';
 
 export const OrganizerDashboardPage: React.FC = () => {
   const {
@@ -32,7 +36,9 @@ export const OrganizerDashboardPage: React.FC = () => {
 
   const totalClicks = events.reduce((sum, evt) => sum + evt.registrationLinkClicks, 0);
   const publishedCount = events.filter((e) => e.status === 'published').length;
-  const selectedLinkUrl = getSafeExternalUrl(selectedEvent?.externalRegistrationUrl);
+  const selectedLinkUrl =
+    getSafeExternalUrl(selectedEvent?.externalRegistrationUrl) ??
+    normalizeExternalUrlInput(selectedEvent?.externalRegistrationUrl);
 
   return (
     <div className="mx-auto max-w-6xl space-y-6 px-4 py-5 sm:px-6">

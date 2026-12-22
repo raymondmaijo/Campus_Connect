@@ -2,18 +2,10 @@ import React, { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { ArrowLeft, Phone } from 'lucide-react';
 import { ErrorBanner } from '../components/ui/StateViews';
-import { TRANSPORT_PREFERENCES, TRAVEL_GENDER_OPTIONS } from '../constants/campus';
+import { TRAVEL_GENDER_OPTIONS } from '../constants/campus';
 import { useApp } from '../context/AppContext';
 import { TravelGenderPreference } from '../types/campus';
 import { normalizeMobileNumber } from '../utils/phone';
-
-const DESTINATION_SUGGESTIONS = [
-  'Aluva Railway Station',
-  'Kochi International Airport (COK)',
-  'Ernakulam South Railway Station',
-  'Ernakulam North Railway Station',
-  'Hometown (Thrissur / Kozhikode / Trivandrum)',
-];
 
 const inputClass =
   'mt-1.5 min-h-[46px] w-full rounded-xl border border-[#F0E8D0] bg-[#FFFBF0] px-4 py-2.5 text-[16px] text-[#1F1A0F] placeholder:text-[#6F6A5C] focus:border-[#4A3300] focus:bg-white focus:outline-none dark:border-[#3A2F1C] dark:bg-[#1B160C] dark:text-[#FAF3E0] dark:placeholder:text-[#B6A98D]';
@@ -29,7 +21,6 @@ export const CreateTravelPage: React.FC = () => {
     return d.toISOString().split('T')[0];
   });
   const [approximateTime, setApproximateTime] = useState('5:30 pm');
-  const [transportPreference, setTransportPreference] = useState(TRANSPORT_PREFERENCES[0]);
   const [availableSeats, setAvailableSeats] = useState(2);
   const [genderPreference, setGenderPreference] = useState<TravelGenderPreference>('any');
   const [companionRequirements, setCompanionRequirements] = useState('');
@@ -72,7 +63,7 @@ export const CreateTravelPage: React.FC = () => {
       destination: destination.trim(),
       travelDate,
       approximateTime: approximateTime.trim(),
-      transportPreference,
+      transportPreference: '',
       availableSeats,
       genderPreference,
       companionRequirements: companionRequirements.trim() || undefined,
@@ -132,16 +123,11 @@ export const CreateTravelPage: React.FC = () => {
               </label>
               <input
                 type="text"
-                list="travel-destinations"
                 value={destination}
                 onChange={(e) => setDestination(e.target.value)}
+                placeholder="e.g., Aluva Railway Station"
                 className={inputClass}
               />
-              <datalist id="travel-destinations">
-                {DESTINATION_SUGGESTIONS.map((d) => (
-                  <option key={d} value={d} />
-                ))}
-              </datalist>
             </div>
           </div>
 
@@ -185,23 +171,6 @@ export const CreateTravelPage: React.FC = () => {
                 className={inputClass}
               />
             </div>
-          </div>
-
-          <div>
-            <label className="block text-sm font-medium text-[#1F1A0F] dark:text-[#FAF3E0]">
-              Travel mode
-            </label>
-            <select
-              value={transportPreference}
-              onChange={(e) => setTransportPreference(e.target.value)}
-              className={inputClass}
-            >
-              {TRANSPORT_PREFERENCES.map((pref) => (
-                <option key={pref} value={pref}>
-                  {pref}
-                </option>
-              ))}
-            </select>
           </div>
 
           <div className="space-y-4 rounded-2xl border border-[#F0E8D0] bg-[#FFFBF0] p-4 dark:border-[#3A2F1C] dark:bg-[#1B160C]">

@@ -427,6 +427,10 @@ export const ORGANIZER_TYPES: OrganizerTypeOption[] = [
   },
 ];
 
+export const SELECTABLE_ORGANIZER_TYPES: OrganizerTypeOption[] = ORGANIZER_TYPES.filter(
+  (option) => option.value !== 'department_association'
+);
+
 export function getOrganizerTypeLabel(type?: OrganizerType | null): string {
   return ORGANIZER_TYPES.find((o) => o.value === type)?.label ?? 'Verified Organizer';
 }
@@ -443,7 +447,7 @@ export function inferOrganizerTypeFromEmail(
     return 'campus_cell';
   }
   if (/(?:^|[._\s-])(association|assoc|society)(?:$|[._\s-])/i.test(combined)) {
-    return 'department_association';
+    return 'student_club';
   }
   const detected = inferIdentityFromRajagiriEmail(rawEmail, providedName);
   return detected.classification === 'club' ? 'student_club' : 'faculty_coordinator';
